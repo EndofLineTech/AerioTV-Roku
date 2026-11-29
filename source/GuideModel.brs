@@ -393,7 +393,10 @@ function guideIsModifierLetter(code as integer) as boolean
 end function
 
 function guideModifierLetterMap() as object
-    return {"7469": "A", "7471": "B", "7472": "D", "7473": "E", "7475": "G", "7476": "H", "7477": "I", "7478": "J", "7479": "K", "7480": "L", "7481": "M", "7482": "N", "7484": "O", "7486": "P", "7487": "R", "7488": "T", "7489": "U", "7490": "W", "7515": "V"}
+    ' Capital modifier letters (U+1D2C...), then the lowercase superscripts providers
+    ' mix in ("New" as a capital N then small e, w), all mapped to their letter.
+    return {"7469": "A", "7471": "B", "7472": "D", "7473": "E", "7475": "G", "7476": "H", "7477": "I", "7478": "J", "7479": "K", "7480": "L", "7481": "M", "7482": "N", "7484": "O", "7486": "P", "7487": "R", "7488": "T", "7489": "U", "7490": "W", "7515": "V"
+        "7491": "A", "7495": "B", "7580": "C", "7496": "D", "7497": "E", "7584": "F", "7501": "G", "688": "H", "8305": "I", "7590": "I", "690": "J", "7503": "K", "737": "L", "7504": "M", "8319": "N", "7506": "O", "7510": "P", "691": "R", "738": "S", "7511": "T", "7512": "U", "7515": "V", "695": "W", "739": "X", "696": "Y", "7611": "Z"}
 end function
 
 function guideSplitTitleTag(title as string) as object
@@ -408,7 +411,7 @@ function guideSplitTitleTag(title as string) as object
         if guideIsModifierLetter(code)
             found = true
             key = stri(code).trim()
-            if letterMap.doesExist(key) then letters += letterMap[key]
+            if letterMap.doesExist(key) then letters += ucase(letterMap[key])
         else
             cleaned += c
         end if
