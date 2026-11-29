@@ -338,6 +338,15 @@ end function
 sub uiLayoutCutoutCorners(parent as object, corners as object, bounds as dynamic, backing as string)
     radius = 0
     if bounds <> invalid then radius = uiCutoutRadius(bounds.w, bounds.h)
+    ' An optional larger radius (Broadcast guide style), still capped at a
+    ' quarter of the shorter side so a short tile never turns into a pill.
+    if radius > 0 and bounds.doesExist("radius")
+        wanted = int(bounds.radius)
+        shorter = bounds.w
+        if bounds.h < shorter then shorter = bounds.h
+        if wanted > int(shorter / 4) then wanted = int(shorter / 4)
+        if wanted > radius then radius = wanted
+    end if
     if radius = 0
         for each corner in corners
             corner.visible = false

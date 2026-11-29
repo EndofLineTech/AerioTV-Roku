@@ -47,6 +47,10 @@ function normalizeGuideSettings(raw as dynamic) as object
     for each field in ["roundedGuideLogos", "roundedProgramCells"]
         if type(p[field]) <> "Boolean" and type(p[field]) <> "roBoolean" then p[field] = false
     end for
+    ' Guide style: "classic" (the flat grid, default) or "broadcast" (rounded,
+    ' gapped, accent-lit TV-listings look). Anything else falls back to classic.
+    p.guideStyle = textValue(p.guideStyle)
+    if p.guideStyle <> "broadcast" then p.guideStyle = "classic"
     return p
 end function
 

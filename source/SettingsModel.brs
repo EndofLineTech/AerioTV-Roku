@@ -70,6 +70,7 @@ function settingsHubAllEntries(page as string, model as object) as object
         {title: "Logo Size", scope: "guide", key: "channelLogoSize", values: channelLogoSizeChoices()}
         {title: "Rounded Guide Logos", scope: "guide", key: "roundedGuideLogos", values: [true, false]}
         {title: "Rounded Program Cells", scope: "guide", key: "roundedProgramCells", values: [true, false]}
+        {title: "Guide style", scope: "guide", key: "guideStyle", values: ["classic", "broadcast"]}
     ]
     if page = "player"
         entries = []

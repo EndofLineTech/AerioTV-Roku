@@ -681,6 +681,14 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
         cells = [{startsAt: m.viewStart, endsAt: m.viewStart + m.span, program: invalid}]
         m.message = "This schedule is too dense to display. Live tuning is available."
     end if
+    ' Guide style (Settings > Live TV): broadcast gives every cell a visible gap,
+    ' rounded corners and an accent rim on the airing program.
+    broadcast = m.settings.guideStyle = "broadcast"
+    gap = 1
+    if broadcast then gap = 4
+    airingRim = "0x17344AFF"
+    if broadcast then airingRim = uiResolvedPalette(uiAppearance()).accent
+    nowSeconds = uiNow()
     while row.tiles.count() < cells.count()
         root = row.root.createChild("Group")
         border = uiRect(root, 0, 0, 100, 95, "0x17344AFF")
@@ -699,7 +707,7 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
         tile.root.visible = i < cells.count()
         if tile.root.visible
             cell = cells[i]
-            width = (cell.endsAt - cell.startsAt) / 6 - 1
+            width = (cell.endsAt - cell.startsAt) / 6 - gap
             if width < 1 then width = 1
             tile.root.translation = [240 + (cell.startsAt - m.viewStart) / 6, 0]
             ' Label and pill nodes must never paint over the adjacent program or row.
@@ -724,6 +732,7 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             badgeY = geometry.badgeY
             focused = selected and cell.startsAt <= m.anchor and cell.endsAt > m.anchor and not m.primaryNavigation.active and not m.navigator.active and m.picker = invalid and not m.details.active and not m.searchView.active
             inset = 2
+            if broadcast then inset = 3
             if focused then inset = 4
             tile.fill.translation = [inset, inset]
             fillWidth = width - inset * 2
@@ -733,12 +742,20 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             tile.fill.visible = width > inset * 2
             uiSetColor(tile.border, "0x17344AFF")
             uiSetColor(tile.fill, "0x0D1E35FF")
+            if broadcast and cell.program <> invalid and cell.startsAt <= nowSeconds and cell.endsAt > nowSeconds
+                uiSetColor(tile.border, airingRim)
+                uiSetColor(tile.fill, "0x16324FFF")
+            end if
             if focused
                 uiSetColor(tile.border, "0xFFFFFEFF")
                 uiSetColor(tile.fill, "0x365163FF")
             end if
             cornerBounds = invalid
-            if m.settings.roundedProgramCells then cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight}
+            if broadcast
+                cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight, radius: 14}
+            else if m.settings.roundedProgramCells
+                cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight}
+            end if
             uiLayoutCutoutCorners(tile.root, tile.corners, cornerBounds, "0x0A1628FF")
             tile.title.text = gapText()
             tile.time.text = ""
