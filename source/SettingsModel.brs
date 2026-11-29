@@ -71,6 +71,7 @@ function settingsHubAllEntries(page as string, model as object) as object
         {title: "Rounded Guide Logos", scope: "guide", key: "roundedGuideLogos", values: [true, false]}
         {title: "Rounded Program Cells", scope: "guide", key: "roundedProgramCells", values: [true, false]}
         {title: "Guide style", scope: "guide", key: "guideStyle", values: ["classic", "broadcast"]}
+        {title: "Guide colors", scope: "guide", key: "guideColors", values: ["auto", "theme", "studio"]}
     ]
     if page = "player"
         entries = []

@@ -51,6 +51,10 @@ function normalizeGuideSettings(raw as dynamic) as object
     ' gapped, accent-lit TV-listings look). Anything else falls back to classic.
     p.guideStyle = textValue(p.guideStyle)
     if p.guideStyle <> "broadcast" then p.guideStyle = "classic"
+    ' Guide colors: "auto" (Studio with Broadcast, the app theme with Classic),
+    ' "theme" (always the app theme) or "studio" (always Studio).
+    p.guideColors = textValue(p.guideColors)
+    if p.guideColors <> "theme" and p.guideColors <> "studio" then p.guideColors = "auto"
     return p
 end function
 
@@ -452,4 +456,55 @@ end function
 function guideGridX(settings as object) as integer
     if settings.groupLayout = "sidebar" and settings.sidebarLayout <> "overlay" then return 400
     return 96
+end function
+
+' STUDIO GUIDE PALETTE. Four lifted layers derived from the app theme's own
+' background and accent, so it follows every preset (and Custom accent) and
+' never clashes: rail, cell, airing cell and a near-white focus cell with dark
+' ink. Dark appearance only; light mode keeps the app theme.
+function guideStudioActive(settings as object, lightMode as boolean) as boolean
+    if lightMode then return false
+    choice = textValue(settings.guideColors)
+    if choice = "studio" then return true
+    if choice = "theme" then return false
+    return textValue(settings.guideStyle) = "broadcast"
+end function
+
+function guideHexByte(text as string, index as integer) as integer
+    digits = "0123456789ABCDEF"
+    high = instr(1, digits, ucase(mid(text, 3 + index * 2, 1))) - 1
+    low = instr(1, digits, ucase(mid(text, 4 + index * 2, 1))) - 1
+    if high < 0 then high = 0
+    if low < 0 then low = 0
+    return high * 16 + low
+end function
+
+function guideMixColor(base as string, top as string, amount as float) as string
+    digits = "0123456789ABCDEF"
+    result = "0x"
+    for i = 0 to 2
+        a = guideHexByte(base, i)
+        b = guideHexByte(top, i)
+        v = int(a + (b - a) * amount + 0.5)
+        if v < 0 then v = 0
+        if v > 255 then v = 255
+        result += mid(digits, int(v / 16) + 1, 1) + mid(digits, (v mod 16) + 1, 1)
+    end for
+    return result + "FF"
+end function
+
+function guideStudioPalette(background as string, accent as string) as object
+    white = "0xFFFFFFFF"
+    cell = guideMixColor(background, white, 0.11)
+    return {
+        rail: guideMixColor(background, white, 0.06)
+        cell: cell
+        airing: guideMixColor(cell, accent, 0.26)
+        focus: "0xF1F5F9FF"
+        ink: "0x0B0F14FF"
+        inkSecondary: "0x3B4A5AFF"
+        text: "0xE9EEF3FF"
+        secondary: "0x9FB0C0FF"
+        time: "0x8FA1B4FF"
+    }
 end function

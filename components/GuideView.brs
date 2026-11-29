@@ -208,7 +208,9 @@ sub updateGuideLogoCorners(row as object)
     if m.settings.roundedGuideLogos and row.logoBounds <> invalid and row.logo.uri <> "" and row.logo.loadStatus = "ready"
         bounds = uiFittedImageBounds(row.logoBounds, row.logo.bitmapWidth, row.logo.bitmapHeight)
     end if
-    uiLayoutCutoutCorners(row.root, row.logoCorners, bounds, "0x0D1E35FF")
+    backing = "0x0D1E35FF"
+    if row.studioRail <> invalid then backing = row.studioRail
+    uiLayoutCutoutCorners(row.root, row.logoCorners, bounds, backing)
 end sub
 
 sub onGuideLogoAppearanceStatus(event as object)
@@ -550,6 +552,16 @@ sub drawGuide()
         row.root.visible = i < m.rowCount and index < m.filtered.count()
         if row.root.visible
             row.background.height = geometry.tileHeight
+            studio = guideStudioCurrent()
+            if studio <> invalid
+                if row.studioRail <> studio.rail
+                    row.studioRail = studio.rail
+                    uiSetColor(row.background, studio.rail)
+                end if
+            else if row.studioRail <> invalid
+                row.studioRail = invalid
+                uiSetColor(row.background, "0x0D1E35FF")
+            end if
             row.logoBounds = channelLayout.logo
             if row.logoBounds <> invalid
                 row.logo.translation = [channelLayout.logo.x, channelLayout.logo.y]
@@ -716,6 +728,7 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
     gap = 1
     if broadcast then gap = 3
     nowSeconds = uiNow()
+    studio = guideStudioCurrent()
     while row.tiles.count() < cells.count()
         root = row.root.createChild("Group")
         border = uiRect(root, 0, 0, 100, 95, "0x17344AFF")
@@ -724,7 +737,7 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
         title.maxLines = 1
         time = uiLabel(root, "", 14, 55, 70, 29, 20, "0x9EB5C9FF")
         time.vertAlign = "center"
-        row.tiles.push({root: root, border: border, fill: fill, title: title, subtitle: invalid, time: time, badges: [], corners: []})
+        row.tiles.push({root: root, border: border, fill: fill, title: title, subtitle: invalid, time: time, badges: [], corners: [], inkMode: ""})
     end while
     for i = 0 to row.tiles.count() - 1
         tile = row.tiles[i]
@@ -769,15 +782,42 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             tile.fill.visible = width > inset * 2
             uiSetColor(tile.border, "0x17344AFF")
             uiSetColor(tile.fill, "0x0D1E35FF")
+            airing = cell.program <> invalid and cell.startsAt <= nowSeconds and cell.endsAt > nowSeconds
             if broadcast
                 ' No outline: the border takes the screen background so the fill
                 ' reads as one flat rounded tile.
                 uiSetColor(tile.border, "0x0A1628FF")
-                if cell.program <> invalid and cell.startsAt <= nowSeconds and cell.endsAt > nowSeconds then uiSetColor(tile.fill, "0x16324FFF")
+                if airing then uiSetColor(tile.fill, "0x16324FFF")
+            end if
+            if studio <> invalid
+                ' Studio palette: lifted layers, accent-tinted airing cell and a
+                ' near-white focus cell with dark ink.
+                uiSetColor(tile.fill, studio.cell)
+                if airing then uiSetColor(tile.fill, studio.airing)
+                if broadcast then uiSetColor(tile.border, "0x0A1628FF")
             end if
             if focused
                 uiSetColor(tile.border, "0xFFFFFEFF")
                 uiSetColor(tile.fill, "0x365163FF")
+                if studio <> invalid then uiSetColor(tile.fill, studio.focus)
+            end if
+            inkMode = ""
+            if studio <> invalid
+                inkMode = "light"
+                if focused then inkMode = "dark"
+            end if
+            if tile.inkMode <> inkMode
+                tile.inkMode = inkMode
+                if inkMode = "dark"
+                    uiSetColor(tile.title, studio.ink)
+                    uiSetColor(tile.time, studio.inkSecondary)
+                else if inkMode = "light"
+                    uiSetColor(tile.title, studio.text)
+                    uiSetColor(tile.time, studio.time)
+                else
+                    uiSetColor(tile.title, "0xE8F3FAFF")
+                    uiSetColor(tile.time, "0x9EB5C9FF")
+                end if
             end if
             cornerBounds = invalid
             if broadcast
@@ -816,6 +856,9 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                     tile.subtitle.width = textWidth
                     uiSetColor(tile.subtitle, "0x9EB5C9FF")
                     if focused then uiSetColor(tile.subtitle, "0xE8F3FAFF")
+                    if studio <> invalid
+                        if focused then uiSetColor(tile.subtitle, studio.inkSecondary) else uiSetColor(tile.subtitle, studio.secondary)
+                    end if
                     timeY = secondaryLayout.timeY
                     badgeY = secondaryLayout.badgeY
                     tile.time.translation = [14, timeY]
@@ -1771,3 +1814,11 @@ sub onPrimaryExit(event as object)
     m.primaryReturnsToGrid = false
     if event.getData() = "down" and m.settings.groupLayout = "pills" then m.navigator.active = true else m.top.setFocus(true)
 end sub
+
+' The Studio palette for the current theme, or invalid when the guide should
+' use the app theme (Classic with Guide colors on Auto, light mode, or Theme).
+function guideStudioCurrent() as dynamic
+    palette = uiResolvedPalette(uiAppearance())
+    if not guideStudioActive(m.settings, palette.lightMode = true) then return invalid
+    return guideStudioPalette(palette.background, palette.accent)
+end function
