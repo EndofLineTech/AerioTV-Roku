@@ -100,6 +100,9 @@ sub main()
             if slim.timeY + slim.timeHeight > slim.tileHeight then stop
         end for
         assertEqual(guidePresentationGeometry("basic", true, 100, "broadcast").rowHeight, 64, "basic density is unchanged by the style")
+        assertEqual(guideRailWidth({guideStyle: "broadcast"}), 300, "broadcast widens the rail")
+        assertEqual(guideRailWidth({guideStyle: "classic"}), 240, "classic keeps the stock rail")
+        assertEqual(guideRailWidth({}), 240, "an unset style keeps the stock rail")
         for each density in ["preview", "basic"]
             row = guidePresentationGeometry(density, true, 100, "broadcast")
             classicRail = guideChannelGeometry(row, {showLogos: true, showNumbers: true, showNames: true, channelLogoSize: 100, guideStyle: "classic"})
@@ -110,7 +113,7 @@ sub main()
             if rail.numberX + rail.numberWidth > rail.logo.x then stop
             if rail.logo.x + rail.logo.w > rail.textX then stop
             if rail.logo.y < 0 or rail.logo.y + rail.logo.h > row.tileHeight then stop
-            if rail.textX + rail.nameWidth > 239 then stop
+            if rail.textX + rail.nameWidth > guideRailWidth({guideStyle: "broadcast"}) then stop
             if rail.nameY < 0 or rail.nameY + rail.nameHeight > row.tileHeight then stop
             noLogo = guideChannelGeometry(row, {showLogos: false, showNumbers: true, showNames: true, channelLogoSize: 100, guideStyle: "broadcast"})
             if noLogo.textX <= noLogo.numberX + noLogo.numberWidth then stop

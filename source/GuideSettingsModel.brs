@@ -141,14 +141,15 @@ function guideBroadcastRail(row as object, settings as object, base as object) a
     layout.catchupY = 4
     left = columnX + columnWidth + 4
     layout.textX = left
+    rightEdge = guideRailWidth(settings) - 8
     if settings.showLogos
-        logoSide = 50
-        logoHeight = row.tileHeight - 20
+        logoSide = 60
+        logoHeight = row.tileHeight - 16
         if logoHeight > logoSide then logoHeight = logoSide
         layout.logo = boundedChannelLogo(left, row.tileHeight, settings.channelLogoSize, logoSide, logoSide, logoSide, logoHeight)
         layout.textX = left + layout.logo.w + 8
     end if
-    layout.nameWidth = 232 - layout.textX
+    layout.nameWidth = rightEdge - layout.textX
     nameHeight = base.nameHeight
     ' Two lines at about 19 px so a full channel name wraps instead of being cut off.
     if not row.basic then nameHeight = guideScalePixels(52, row.scale)
@@ -509,4 +510,12 @@ function guideStudioPalette(background as string, accent as string) as object
         secondary: "0x9FB0C0FF"
         time: "0x8FA1B4FF"
     }
+end function
+
+' Width of the channel rail. Broadcast widens it (the rail carries a number column, a
+' bigger logo and a full channel name); the time grid gives up the difference, about
+' six minutes of the visible window.
+function guideRailWidth(settings as object) as integer
+    if textValue(settings.guideStyle) = "broadcast" then return 300
+    return 240
 end function

@@ -515,7 +515,8 @@ sub drawGuide()
     channelLayout = guideChannelGeometry(geometry, m.settings)
     m.rowCount = geometry.rowCount
     gridX = guideGridX(m.settings)
-    timeX = gridX + 240
+    railW = guideRailWidth(m.settings)
+    timeX = gridX + railW
     m.span = (1824 - timeX) * 6
     keepAnchorVisible()
     m.detailDelay.control = "stop"
@@ -531,6 +532,7 @@ sub drawGuide()
     if not m.navigator.active then m.navigator.model = {groups: m.groups, layout: m.settings.groupLayout, overlay: m.settings.sidebarLayout = "overlay", selected: m.groups[m.groupIndex].id}
     m.dateLabel.text = uiLocalDate(m.viewStart)
     m.dateLabel.translation = [gridX, 270]
+    m.dateLabel.width = railW - 5
     ' Grid labels are created after the navigator; hide the ones an open
     ' overlay sidebar covers so they do not paint over it.
     overlayOpen = m.settings.groupLayout = "sidebar" and m.settings.sidebarLayout = "overlay" and m.navigator.active = true
@@ -554,6 +556,7 @@ sub drawGuide()
         row.root.visible = i < m.rowCount and index < m.filtered.count()
         if row.root.visible
             row.background.height = geometry.tileHeight
+            row.background.width = railW - 1
             studio = guideStudioCurrent()
             if studio <> invalid
                 if row.studioRail <> studio.rail
@@ -576,7 +579,7 @@ sub drawGuide()
             row.name.maxLines = channelLayout.nameLines
             lineHeight = channelLayout.nameHeight / channelLayout.nameLines
             nameFontBase = 21
-            if m.settings.guideStyle = "broadcast" then nameFontBase = 18
+            if m.settings.guideStyle = "broadcast" then nameFontBase = 20
             if row.nameLineHeight <> lineHeight or row.displayScale <> geometry.scale or row.nameFontBase <> nameFontBase
                 row.nameLineHeight = lineHeight
                 row.nameFontBase = nameFontBase
@@ -741,6 +744,7 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
     ' Guide style (Settings > Live TV): broadcast is a clean look: every cell is a
     ' flat, rounded tile with a thin gap, and the airing program is a little lighter.
     broadcast = m.settings.guideStyle = "broadcast"
+    railW = guideRailWidth(m.settings)
     oneLine = geometry.doesExist("oneLine")
     gap = 1
     if broadcast then gap = 3
@@ -766,7 +770,7 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             cell = cells[i]
             width = (cell.endsAt - cell.startsAt) / 6 - gap
             if width < 1 then width = 1
-            tile.root.translation = [240 + (cell.startsAt - m.viewStart) / 6, 0]
+            tile.root.translation = [railW + (cell.startsAt - m.viewStart) / 6, 0]
             ' Label and pill nodes must never paint over the adjacent program or row.
             tile.root.clippingRect = [0, 0, width, geometry.tileHeight]
             tile.border.width = width
