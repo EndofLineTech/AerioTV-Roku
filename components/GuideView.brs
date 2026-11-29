@@ -681,13 +681,11 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
         cells = [{startsAt: m.viewStart, endsAt: m.viewStart + m.span, program: invalid}]
         m.message = "This schedule is too dense to display. Live tuning is available."
     end if
-    ' Guide style (Settings > Live TV): broadcast gives every cell a visible gap,
-    ' rounded corners and an accent rim on the airing program.
+    ' Guide style (Settings > Live TV): broadcast is a clean look: every cell is a
+    ' flat, rounded tile with a thin gap, and the airing program is a little lighter.
     broadcast = m.settings.guideStyle = "broadcast"
     gap = 1
-    if broadcast then gap = 4
-    airingRim = "0x17344AFF"
-    if broadcast then airingRim = uiResolvedPalette(uiAppearance()).accent
+    if broadcast then gap = 3
     nowSeconds = uiNow()
     while row.tiles.count() < cells.count()
         root = row.root.createChild("Group")
@@ -742,9 +740,11 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             tile.fill.visible = width > inset * 2
             uiSetColor(tile.border, "0x17344AFF")
             uiSetColor(tile.fill, "0x0D1E35FF")
-            if broadcast and cell.program <> invalid and cell.startsAt <= nowSeconds and cell.endsAt > nowSeconds
-                uiSetColor(tile.border, airingRim)
-                uiSetColor(tile.fill, "0x16324FFF")
+            if broadcast
+                ' No outline: the border takes the screen background so the fill
+                ' reads as one flat rounded tile.
+                uiSetColor(tile.border, "0x0A1628FF")
+                if cell.program <> invalid and cell.startsAt <= nowSeconds and cell.endsAt > nowSeconds then uiSetColor(tile.fill, "0x16324FFF")
             end if
             if focused
                 uiSetColor(tile.border, "0xFFFFFEFF")
@@ -752,7 +752,7 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             end if
             cornerBounds = invalid
             if broadcast
-                cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight, radius: 14}
+                cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight, radius: 10}
             else if m.settings.roundedProgramCells
                 cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight}
             end if
