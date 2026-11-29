@@ -68,6 +68,7 @@ function uiResolvedPalette(preferences as object) as object
         forest: ["080F0A", "0E1A10", "4ADE80", "F3F8F4", "16A34A"]
         lavender: ["0C0A12", "130F1E", "A78BFA", "F7F5FC", "7C3AED"]
         monochrome: ["0A0A0A", "111111", "E2E8F0", "F5F5F5", "475569"]
+        primetime: ["0E1116", "171C24", "5BA8F0", "F4F6F8", "1D68C4"]
         light: ["0E1518", "17211F", "3E9EAC", "F6F8FA", "2B7A86"]
     }
     preset = "aerio"
@@ -338,6 +339,15 @@ end function
 sub uiLayoutCutoutCorners(parent as object, corners as object, bounds as dynamic, backing as string)
     radius = 0
     if bounds <> invalid then radius = uiCutoutRadius(bounds.w, bounds.h)
+    ' An optional larger radius (Broadcast guide style), still capped at a
+    ' quarter of the shorter side so a short tile never turns into a pill.
+    if radius > 0 and bounds.doesExist("radius")
+        wanted = int(bounds.radius)
+        shorter = bounds.w
+        if bounds.h < shorter then shorter = bounds.h
+        if wanted > int(shorter / 4) then wanted = int(shorter / 4)
+        if wanted > radius then radius = wanted
+    end if
     if radius = 0
         for each corner in corners
             corner.visible = false

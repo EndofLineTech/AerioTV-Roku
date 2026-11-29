@@ -117,6 +117,8 @@ sub main()
     if settingsHubChangeAllowed(model, "guide", "channelLogoSize", 125) then stop
     if not settingsHubChangeAllowed(model, "guide", "roundedGuideLogos", true) then stop
     if not settingsHubChangeAllowed(model, "guide", "roundedProgramCells", true) then stop
+    if not settingsHubChangeAllowed(model, "guide", "guideStyle", "broadcast") then stop
+    if settingsHubChangeAllowed(model, "guide", "guideStyle", "neon") then stop
     if not settingsHubChangeAllowed(model, "device", "trueBlack", true) then stop
     if settingsHubChangeAllowed(model, "device", "trueBlack", "true") then stop
     remote = settingsHubEntries("remote", model)

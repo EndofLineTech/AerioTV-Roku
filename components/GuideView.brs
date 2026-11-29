@@ -200,19 +200,23 @@ sub buildCanvas()
         m.rows.push({root: root, background: background, number: number, badge: badge, catchup: catchup, logo: logo, logoBounds: invalid, logoCorners: [], name: name, tiles: []})
     end for
     m.nowLine = uiRect(m.canvas, 336, 300, 2, 678, "0x1AC4D8AA")
+    m.nowDot = uiSurface(m.canvas, 331, 294, 12, 12, 6, "0x1AC4D8FF")
+    m.nowDot.visible = false
     m.footer = uiRemoteHints(m.canvas, 96, 998, 1728, 36, 22)
 end sub
 
 sub updateGuideLogoCorners(row as object)
     bounds = invalid
-    if m.settings.roundedGuideLogos and row.logoBounds <> invalid and row.logo.uri <> "" and row.logo.loadStatus = "ready"
+    if guideLogosRounded() and row.logoBounds <> invalid and row.logo.uri <> "" and row.logo.loadStatus = "ready"
         bounds = uiFittedImageBounds(row.logoBounds, row.logo.bitmapWidth, row.logo.bitmapHeight)
     end if
-    uiLayoutCutoutCorners(row.root, row.logoCorners, bounds, "0x0D1E35FF")
+    backing = "0x0D1E35FF"
+    if row.studioRail <> invalid then backing = row.studioRail
+    uiLayoutCutoutCorners(row.root, row.logoCorners, bounds, backing)
 end sub
 
 sub onGuideLogoAppearanceStatus(event as object)
-    if m.ready and m.settings.roundedGuideLogos
+    if m.ready and guideLogosRounded()
         logo = event.getRoSGNode()
         for each row in m.rows
             if row.root.visible and row.logo.isSameNode(logo)
@@ -511,7 +515,8 @@ sub drawGuide()
     channelLayout = guideChannelGeometry(geometry, m.settings)
     m.rowCount = geometry.rowCount
     gridX = guideGridX(m.settings)
-    timeX = gridX + 240
+    railW = guideRailWidth(m.settings)
+    timeX = gridX + railW
     m.span = (1824 - timeX) * 6
     keepAnchorVisible()
     m.detailDelay.control = "stop"
@@ -527,6 +532,7 @@ sub drawGuide()
     if not m.navigator.active then m.navigator.model = {groups: m.groups, layout: m.settings.groupLayout, overlay: m.settings.sidebarLayout = "overlay", selected: m.groups[m.groupIndex].id}
     m.dateLabel.text = uiLocalDate(m.viewStart)
     m.dateLabel.translation = [gridX, 270]
+    m.dateLabel.width = railW - 5
     ' Grid labels are created after the navigator; hide the ones an open
     ' overlay sidebar covers so they do not paint over it.
     overlayOpen = m.settings.groupLayout = "sidebar" and m.settings.sidebarLayout = "overlay" and m.navigator.active = true
@@ -550,6 +556,17 @@ sub drawGuide()
         row.root.visible = i < m.rowCount and index < m.filtered.count()
         if row.root.visible
             row.background.height = geometry.tileHeight
+            row.background.width = railW - 1
+            studio = guideStudioCurrent()
+            if studio <> invalid
+                if row.studioRail <> studio.rail
+                    row.studioRail = studio.rail
+                    uiSetColor(row.background, studio.rail)
+                end if
+            else if row.studioRail <> invalid
+                row.studioRail = invalid
+                uiSetColor(row.background, "0x0D1E35FF")
+            end if
             row.logoBounds = channelLayout.logo
             if row.logoBounds <> invalid
                 row.logo.translation = [channelLayout.logo.x, channelLayout.logo.y]
@@ -561,9 +578,12 @@ sub drawGuide()
             row.name.height = channelLayout.nameHeight
             row.name.maxLines = channelLayout.nameLines
             lineHeight = channelLayout.nameHeight / channelLayout.nameLines
-            if row.nameLineHeight <> lineHeight or row.displayScale <> geometry.scale
+            nameFontBase = 21
+            if m.settings.guideStyle = "broadcast" then nameFontBase = 20
+            if row.nameLineHeight <> lineHeight or row.displayScale <> geometry.scale or row.nameFontBase <> nameFontBase
                 row.nameLineHeight = lineHeight
-                uiSetFont(row.name, 21, "font", false, lineHeight, geometry.scale)
+                row.nameFontBase = nameFontBase
+                uiSetFont(row.name, nameFontBase, "font", false, lineHeight, geometry.scale)
             end if
             if row.displayScale <> geometry.scale
                 row.displayScale = geometry.scale
@@ -573,7 +593,23 @@ sub drawGuide()
                 uiSetFont(row.number, 20, "font", false, channelLayout.indicatorHeight, geometry.scale)
                 uiSetFont(row.badge, 18, "font", false, channelLayout.indicatorHeight, geometry.scale)
             end if
-            row.number.translation = [channelLayout.numberX, channelLayout.indicatorY]
+            numberY = channelLayout.indicatorY
+            numberHeight = channelLayout.indicatorHeight
+            numberVAlign = "top"
+            numberHAlign = "left"
+            nameVAlign = "top"
+            if channelLayout.doesExist("numberY")
+                numberY = channelLayout.numberY
+                numberHeight = channelLayout.numberHeight
+                numberVAlign = channelLayout.numberVAlign
+                numberHAlign = channelLayout.numberHAlign
+                nameVAlign = channelLayout.nameVAlign
+            end if
+            row.number.translation = [channelLayout.numberX, numberY]
+            if row.number.height <> numberHeight then row.number.height = numberHeight
+            row.number.vertAlign = numberVAlign
+            row.number.horizAlign = numberHAlign
+            row.name.vertAlign = nameVAlign
             channel = m.filtered[index]
             row.uuid = channel.uuid
             row.channelId = textValue(channel.id)
@@ -593,6 +629,27 @@ sub drawGuide()
             row.number.width = numberWidth
             row.catchup.translation = [154, channelLayout.indicatorY]
             if m.settings.showNumbers then row.catchup.translation = [channelLayout.numberX + numberWidth + 6, channelLayout.indicatorY]
+            if channelLayout.doesExist("catchupX")
+                if row.numberMuted <> true
+                    row.numberMuted = true
+                    uiSetColor(row.number, "0x9EB5C9FF")
+                end if
+                ' Broadcast: the number column is fixed width, so the icon sits above the number.
+                row.number.width = channelLayout.numberWidth
+                row.catchup.translation = [channelLayout.catchupX, channelLayout.catchupY]
+                row.badge.translation = [channelLayout.badgeX, channelLayout.badgeY]
+                row.badge.width = channelLayout.badgeWidth
+                row.badge.horizAlign = channelLayout.badgeHAlign
+            else
+                if row.numberMuted = true
+                    row.numberMuted = false
+                    uiSetColor(row.number, "0x1AC4D8FF")
+                end if
+                ' Classic: restore the badge lane in case the style was just switched.
+                row.badge.translation = [180, channelLayout.indicatorY]
+                row.badge.width = 55
+                row.badge.horizAlign = "left"
+            end if
             row.name.text = channel.name
             row.badge.text = ""
             if m.favorites.doesExist(channel.uuid) then row.badge.text = "FAV"
@@ -613,6 +670,9 @@ sub drawGuide()
     x = timeX + (now - m.viewStart) / 6
     m.nowLine.visible = x >= timeX and x < 1824
     if m.nowLine.visible then m.nowLine.translation = [x, 300]
+    ' Broadcast: a dot on top of the now line marks "now" instead of a colored cell.
+    m.nowDot.visible = m.nowLine.visible and m.settings.guideStyle = "broadcast"
+    if m.nowDot.visible then m.nowDot.translation = [x - 5, 294]
     updateGuideFooter()
     clearGuideProgramSummary()
     if m.filtered.count() = 0
@@ -681,6 +741,15 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
         cells = [{startsAt: m.viewStart, endsAt: m.viewStart + m.span, program: invalid}]
         m.message = "This schedule is too dense to display. Live tuning is available."
     end if
+    ' Guide style (Settings > Live TV): broadcast is a clean look: every cell is a
+    ' flat, rounded tile with a thin gap, and the airing program is a little lighter.
+    broadcast = m.settings.guideStyle = "broadcast"
+    railW = guideRailWidth(m.settings)
+    oneLine = geometry.doesExist("oneLine")
+    gap = 1
+    if broadcast then gap = 3
+    nowSeconds = uiNow()
+    studio = guideStudioCurrent()
     while row.tiles.count() < cells.count()
         root = row.root.createChild("Group")
         border = uiRect(root, 0, 0, 100, 95, "0x17344AFF")
@@ -689,7 +758,7 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
         title.maxLines = 1
         time = uiLabel(root, "", 14, 55, 70, 29, 20, "0x9EB5C9FF")
         time.vertAlign = "center"
-        row.tiles.push({root: root, border: border, fill: fill, title: title, subtitle: invalid, time: time, badges: [], corners: []})
+        row.tiles.push({root: root, border: border, fill: fill, title: title, subtitle: invalid, time: time, badges: [], corners: [], inkMode: ""})
     end while
     for i = 0 to row.tiles.count() - 1
         tile = row.tiles[i]
@@ -699,9 +768,9 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
         tile.root.visible = i < cells.count()
         if tile.root.visible
             cell = cells[i]
-            width = (cell.endsAt - cell.startsAt) / 6 - 1
+            width = (cell.endsAt - cell.startsAt) / 6 - gap
             if width < 1 then width = 1
-            tile.root.translation = [240 + (cell.startsAt - m.viewStart) / 6, 0]
+            tile.root.translation = [railW + (cell.startsAt - m.viewStart) / 6, 0]
             ' Label and pill nodes must never paint over the adjacent program or row.
             tile.root.clippingRect = [0, 0, width, geometry.tileHeight]
             tile.border.width = width
@@ -713,6 +782,7 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             tile.title.visible = width > 40
             tile.title.translation = [14, geometry.titleY]
             tile.title.height = geometry.titleHeight
+            if oneLine then tile.title.vertAlign = "center" else tile.title.vertAlign = "top"
             if tile.subtitle <> invalid then tile.subtitle.visible = false
             textWidth = width - 28
             if textWidth < 1 then textWidth = 1
@@ -724,7 +794,8 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             badgeY = geometry.badgeY
             focused = selected and cell.startsAt <= m.anchor and cell.endsAt > m.anchor and not m.primaryNavigation.active and not m.navigator.active and m.picker = invalid and not m.details.active and not m.searchView.active
             inset = 2
-            if focused then inset = 4
+            if broadcast then inset = 3
+            if focused and not (broadcast and studio <> invalid) then inset = 4
             tile.fill.translation = [inset, inset]
             fillWidth = width - inset * 2
             if fillWidth < 1 then fillWidth = 1
@@ -733,20 +804,78 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             tile.fill.visible = width > inset * 2
             uiSetColor(tile.border, "0x17344AFF")
             uiSetColor(tile.fill, "0x0D1E35FF")
-            if focused
+            airing = cell.program <> invalid and cell.startsAt <= nowSeconds and cell.endsAt > nowSeconds
+            if broadcast
+                ' No outline: the border takes the screen background so the fill
+                ' reads as one flat rounded tile.
+                uiSetColor(tile.border, "0x0A1628FF")
+            end if
+            if studio <> invalid
+                ' Studio palette: lifted layers, accent-tinted airing cell and a
+                ' near-white focus cell with dark ink.
+                uiSetColor(tile.fill, studio.cell)
+                ' The Broadcast style leaves the airing program unhighlighted (the now
+                ' line marks "now"); Classic with Studio keeps the accent tint.
+                if airing and not broadcast then uiSetColor(tile.fill, studio.airing)
+                if broadcast then uiSetColor(tile.border, "0x0A1628FF")
+            end if
+            if focused and not (broadcast and studio <> invalid)
                 uiSetColor(tile.border, "0xFFFFFEFF")
                 uiSetColor(tile.fill, "0x365163FF")
+                if studio <> invalid then uiSetColor(tile.fill, studio.focus)
+            end if
+            if focused and broadcast and studio <> invalid then uiSetColor(tile.fill, studio.focus)
+            inkMode = ""
+            if studio <> invalid
+                inkMode = "light"
+                if focused then inkMode = "dark"
+            end if
+            if tile.inkMode <> inkMode
+                tile.inkMode = inkMode
+                if inkMode = "dark"
+                    uiSetColor(tile.title, studio.ink)
+                    uiSetColor(tile.time, studio.inkSecondary)
+                else if inkMode = "light"
+                    uiSetColor(tile.title, studio.text)
+                    uiSetColor(tile.time, studio.time)
+                else
+                    uiSetColor(tile.title, "0xE8F3FAFF")
+                    uiSetColor(tile.time, "0x9EB5C9FF")
+                end if
             end if
             cornerBounds = invalid
-            if m.settings.roundedProgramCells then cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight}
+            if broadcast
+                ' The cut-outs must sit on the VISIBLE cell: the fill is inset inside
+                ' the tile, and corners cut at the tile's outer edge left the fill's
+                ' corners square. A focus ring (theme colors only) is the one case
+                ' that still rounds the full tile.
+                cornerBounds = {x: inset, y: inset, w: width - inset * 2, h: geometry.tileHeight - inset * 2, radius: 10}
+                if focused and studio = invalid then cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight, radius: 14}
+            else if m.settings.roundedProgramCells
+                cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight}
+            end if
             uiLayoutCutoutCorners(tile.root, tile.corners, cornerBounds, "0x0A1628FF")
             tile.title.text = gapText()
+            tile.fit = invalid
             tile.time.text = ""
             offset = 0
             if cell.program <> invalid
                 program = cell.program
                 secondary = guideTileSecondary(program, m.settings, width)
+                if oneLine then secondary = ""
                 tile.title.text = guideEpisodeTitle(program, m.settings, secondary)
+                split = guideSplitTitleTag(tile.title.text)
+                tile.title.text = split.title
+                plainTitle = split.title
+                episodeText = ""
+                if oneLine
+                    ' Title first, the episode after it ("Impractical Jokers  S13E6").
+                    split = guideSplitTitleTag(textValue(program.title))
+                    plainTitle = split.title
+                    tile.title.text = plainTitle
+                    episodeText = programEpisodeText(program, m.settings)
+                    if episodeText <> "" then tile.title.text = left(plainTitle + "   " + episodeText, 256)
+                end if
                 if not m.initialProgramReported
                     print "[guide-paint] first-program-ms="; m.metadataElapsed.totalMilliseconds()
                     m.initialProgramReported = true
@@ -770,13 +899,38 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                     tile.subtitle.width = textWidth
                     uiSetColor(tile.subtitle, "0x9EB5C9FF")
                     if focused then uiSetColor(tile.subtitle, "0xE8F3FAFF")
+                    if studio <> invalid
+                        if focused then uiSetColor(tile.subtitle, studio.inkSecondary) else uiSetColor(tile.subtitle, studio.secondary)
+                    end if
                     timeY = secondaryLayout.timeY
                     badgeY = secondaryLayout.badgeY
                     tile.time.translation = [14, timeY]
                     tile.time.height = secondaryLayout.timeHeight
                 end if
                 tile.time.text = uiTime(program.startsAt) + " - " + uiTime(program.endsAt)
+                if oneLine then tile.time.text = ""
                 flags = programFlagPills(program, m.settings, textWidth, badgeWidthFactor, guideRecordingMark(m.recordingMarks, textValue(row.channelId), program))
+                if oneLine
+                    ' Only the flags that matter at a glance, and only on a cell wide enough for them.
+                    kept = []
+                    if width >= 220
+                        for each candidate in flags
+                            if candidate.label = "LIVE" or candidate.label = "NEW" or candidate.label = "REC" then kept.push(candidate)
+                        end for
+                    end if
+                    ' A NEW / LIVE tag the provider put in the title becomes a real badge.
+                    if split.tag <> "" and width >= 220
+                        have = false
+                        for each candidate in kept
+                            if candidate.label = split.tag then have = true
+                        end for
+                        if not have
+                            if split.tag = "LIVE" then kept.push({key: "live", label: "LIVE", color: "0xFF4757FF", width: int(56 * badgeWidthFactor + 0.5), x: 0}) else kept.push({key: "new", label: "NEW", color: "0x27AE60FF", width: int(46 * badgeWidthFactor + 0.5), x: 0})
+                        end if
+                    end if
+                    flags = kept
+                end if
+                flagRight = width - 10
                 for j = 0 to flags.count() - 1
                     flag = flags[j]
                     if j >= tile.badges.count()
@@ -790,6 +944,12 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                     badge = tile.badges[j]
                     badge.root.visible = true
                     badge.root.translation = [14 + flag.x, badgeY]
+                    if oneLine
+                        ' Right-aligned and vertically centered, after the title.
+                        flagRight = flagRight - flag.width
+                        badge.root.translation = [flagRight, int((geometry.tileHeight - geometry.badgeHeight) / 2)]
+                        flagRight = flagRight - 6
+                    end if
                     badge.surface.width = flag.width
                     badge.surface.height = geometry.badgeHeight
                     badge.surface.radius = geometry.badgeHeight / 2
@@ -806,6 +966,14 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                     badge.label.text = flag.label
                     offset = flag.x + flag.width + 8
                 end for
+                if oneLine
+                    reserved = 0
+                    if flags.count() > 0 then reserved = (width - 10) - flagRight
+                    tile.title.width = textWidth - reserved - 4
+                    if tile.title.width < 1 then tile.title.width = 1
+                    ' Remembered so the episode can be dropped if it will not fit whole.
+                    if episodeText <> "" then tile.fit = {plain: plainTitle, available: tile.title.width}
+                end if
                 if hasReminder(m.reminders, row.uuid, program.id) then tile.title.text = "REM | " + tile.title.text
             end if
             if tile.displayScale <> geometry.scale or tile.titleFontHeight <> tile.title.height or tile.timeFontHeight <> tile.time.height
@@ -814,6 +982,14 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                 tile.timeFontHeight = tile.time.height
                 uiSetFont(tile.title, 25, "font", false, tile.title.height, geometry.scale)
                 uiSetFont(tile.time, 20, "font", true, tile.time.height, geometry.scale)
+            end if
+            if tile.fit <> invalid
+                ' "Title  S1..." reads worse than the title alone: drop the episode
+                ' unless it fits in full.
+                tile.title.width = 0
+                needed = tile.title.localBoundingRect().width
+                tile.title.width = tile.fit.available
+                if needed > tile.fit.available then tile.title.text = tile.fit.plain
             end if
             remaining = textWidth - offset
             showTime = false
@@ -1725,3 +1901,16 @@ sub onPrimaryExit(event as object)
     m.primaryReturnsToGrid = false
     if event.getData() = "down" and m.settings.groupLayout = "pills" then m.navigator.active = true else m.top.setFocus(true)
 end sub
+
+' The Studio palette for the current theme, or invalid when the guide should
+' use the app theme (Classic with Guide colors on Auto, light mode, or Theme).
+function guideStudioCurrent() as dynamic
+    palette = uiResolvedPalette(uiAppearance())
+    if not guideStudioActive(m.settings, palette.lightMode = true) then return invalid
+    return guideStudioPalette(palette.background, palette.accent)
+end function
+
+' Channel logos are rounded when the setting is on, and always in the Broadcast style.
+function guideLogosRounded() as boolean
+    return m.settings.roundedGuideLogos = true or m.settings.guideStyle = "broadcast"
+end function
