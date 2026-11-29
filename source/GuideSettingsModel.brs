@@ -111,6 +111,45 @@ function guideChannelGeometry(row as object, settings as object) as object
     end if
     layout.nameWidth = 230 - layout.textX
     if settings.showLogos and settings.channelLogoSize = 100 and row.scale = 100 then layout.nameWidth = 150
+    if settings.guideStyle = "broadcast" then layout = guideBroadcastRail(row, settings, layout)
+    return layout
+end function
+
+' Broadcast guide style: the channel number is its own column beside the logo
+' and name (number | logo | name), vertically centered in the tile, the way a
+' printed listings grid reads. Classic keeps the number in the top lane above
+' the logo. FAV sits under the number and the catch-up icon above it.
+function guideBroadcastRail(row as object, settings as object, base as object) as object
+    layout = base
+    columnX = 10
+    columnWidth = 50
+    layout.numberX = columnX
+    layout.numberWidth = columnWidth
+    layout.numberY = 0
+    layout.numberHeight = row.tileHeight
+    layout.numberVAlign = "center"
+    layout.numberHAlign = "center"
+    layout.badgeX = columnX
+    layout.badgeWidth = columnWidth
+    layout.badgeY = row.tileHeight - base.indicatorHeight - 2
+    layout.badgeHAlign = "center"
+    layout.catchupX = columnX + int((columnWidth - 20) / 2)
+    layout.catchupY = 4
+    left = columnX + columnWidth + 6
+    layout.textX = left
+    if settings.showLogos
+        logoSide = 46
+        logoHeight = row.tileHeight - 20
+        if logoHeight > logoSide then logoHeight = logoSide
+        layout.logo = boundedChannelLogo(left, row.tileHeight, settings.channelLogoSize, logoSide, logoSide, logoSide, logoHeight)
+        layout.textX = left + layout.logo.w + 8
+    end if
+    layout.nameWidth = 230 - layout.textX
+    nameHeight = base.nameHeight
+    if nameHeight > row.tileHeight - 8 then nameHeight = row.tileHeight - 8
+    layout.nameHeight = nameHeight
+    layout.nameY = int((row.tileHeight - nameHeight) / 2)
+    layout.nameVAlign = "center"
     return layout
 end function
 

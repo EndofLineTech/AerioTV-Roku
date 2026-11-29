@@ -75,6 +75,21 @@ sub main()
                 assertEqual(font * 1.12 * noNumber.nameLines <= noNumber.nameHeight, true, "largest channel name stays inside the reserved row area")
             end for
         end for
+        for each density in ["preview", "basic"]
+            row = guidePresentationGeometry(density, true, 100)
+            classicRail = guideChannelGeometry(row, {showLogos: true, showNumbers: true, showNames: true, channelLogoSize: 100, guideStyle: "classic"})
+            assertEqual(classicRail.doesExist("numberY"), false, "classic keeps the number in the top lane")
+            rail = guideChannelGeometry(row, {showLogos: true, showNumbers: true, showNames: true, channelLogoSize: 100, guideStyle: "broadcast"})
+            assertEqual(rail.numberHeight, row.tileHeight, "broadcast number column spans the tile height " + density)
+            assertEqual(rail.numberVAlign, "center", "broadcast number is vertically centered " + density)
+            if rail.numberX + rail.numberWidth > rail.logo.x then stop
+            if rail.logo.x + rail.logo.w > rail.textX then stop
+            if rail.logo.y < 0 or rail.logo.y + rail.logo.h > row.tileHeight then stop
+            if rail.textX + rail.nameWidth > 239 then stop
+            if rail.nameY < 0 or rail.nameY + rail.nameHeight > row.tileHeight then stop
+            noLogo = guideChannelGeometry(row, {showLogos: false, showNumbers: true, showNames: true, channelLogoSize: 100, guideStyle: "broadcast"})
+            if noLogo.textX <= noLogo.numberX + noLogo.numberWidth then stop
+        end for
         small = guideChannelGeometry(geometry, {showLogos: true, showNumbers: true, showNames: true, channelLogoSize: 25})
         large = guideChannelGeometry(geometry, {showLogos: true, showNumbers: true, showNames: true, channelLogoSize: 250})
         hidden = guideChannelGeometry(geometry, {showLogos: false, showNumbers: true, showNames: true, channelLogoSize: 250})

@@ -573,7 +573,23 @@ sub drawGuide()
                 uiSetFont(row.number, 20, "font", false, channelLayout.indicatorHeight, geometry.scale)
                 uiSetFont(row.badge, 18, "font", false, channelLayout.indicatorHeight, geometry.scale)
             end if
-            row.number.translation = [channelLayout.numberX, channelLayout.indicatorY]
+            numberY = channelLayout.indicatorY
+            numberHeight = channelLayout.indicatorHeight
+            numberVAlign = "top"
+            numberHAlign = "left"
+            nameVAlign = "top"
+            if channelLayout.doesExist("numberY")
+                numberY = channelLayout.numberY
+                numberHeight = channelLayout.numberHeight
+                numberVAlign = channelLayout.numberVAlign
+                numberHAlign = channelLayout.numberHAlign
+                nameVAlign = channelLayout.nameVAlign
+            end if
+            row.number.translation = [channelLayout.numberX, numberY]
+            if row.number.height <> numberHeight then row.number.height = numberHeight
+            row.number.vertAlign = numberVAlign
+            row.number.horizAlign = numberHAlign
+            row.name.vertAlign = nameVAlign
             channel = m.filtered[index]
             row.uuid = channel.uuid
             row.channelId = textValue(channel.id)
@@ -593,6 +609,19 @@ sub drawGuide()
             row.number.width = numberWidth
             row.catchup.translation = [154, channelLayout.indicatorY]
             if m.settings.showNumbers then row.catchup.translation = [channelLayout.numberX + numberWidth + 6, channelLayout.indicatorY]
+            if channelLayout.doesExist("catchupX")
+                ' Broadcast: the number column is fixed width, so the icon sits above the number.
+                row.number.width = channelLayout.numberWidth
+                row.catchup.translation = [channelLayout.catchupX, channelLayout.catchupY]
+                row.badge.translation = [channelLayout.badgeX, channelLayout.badgeY]
+                row.badge.width = channelLayout.badgeWidth
+                row.badge.horizAlign = channelLayout.badgeHAlign
+            else
+                ' Classic: restore the badge lane in case the style was just switched.
+                row.badge.translation = [180, channelLayout.indicatorY]
+                row.badge.width = 55
+                row.badge.horizAlign = "left"
+            end if
             row.name.text = channel.name
             row.badge.text = ""
             if m.favorites.doesExist(channel.uuid) then row.badge.text = "FAV"
