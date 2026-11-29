@@ -200,12 +200,14 @@ sub buildCanvas()
         m.rows.push({root: root, background: background, number: number, badge: badge, catchup: catchup, logo: logo, logoBounds: invalid, logoCorners: [], name: name, tiles: []})
     end for
     m.nowLine = uiRect(m.canvas, 336, 300, 2, 678, "0x1AC4D8AA")
+    m.nowDot = uiSurface(m.canvas, 331, 294, 12, 12, 6, "0x1AC4D8FF")
+    m.nowDot.visible = false
     m.footer = uiRemoteHints(m.canvas, 96, 998, 1728, 36, 22)
 end sub
 
 sub updateGuideLogoCorners(row as object)
     bounds = invalid
-    if m.settings.roundedGuideLogos and row.logoBounds <> invalid and row.logo.uri <> "" and row.logo.loadStatus = "ready"
+    if guideLogosRounded() and row.logoBounds <> invalid and row.logo.uri <> "" and row.logo.loadStatus = "ready"
         bounds = uiFittedImageBounds(row.logoBounds, row.logo.bitmapWidth, row.logo.bitmapHeight)
     end if
     backing = "0x0D1E35FF"
@@ -214,7 +216,7 @@ sub updateGuideLogoCorners(row as object)
 end sub
 
 sub onGuideLogoAppearanceStatus(event as object)
-    if m.ready and m.settings.roundedGuideLogos
+    if m.ready and guideLogosRounded()
         logo = event.getRoSGNode()
         for each row in m.rows
             if row.root.visible and row.logo.isSameNode(logo)
@@ -622,6 +624,10 @@ sub drawGuide()
             row.catchup.translation = [154, channelLayout.indicatorY]
             if m.settings.showNumbers then row.catchup.translation = [channelLayout.numberX + numberWidth + 6, channelLayout.indicatorY]
             if channelLayout.doesExist("catchupX")
+                if row.numberMuted <> true
+                    row.numberMuted = true
+                    uiSetColor(row.number, "0x9EB5C9FF")
+                end if
                 ' Broadcast: the number column is fixed width, so the icon sits above the number.
                 row.number.width = channelLayout.numberWidth
                 row.catchup.translation = [channelLayout.catchupX, channelLayout.catchupY]
@@ -629,6 +635,10 @@ sub drawGuide()
                 row.badge.width = channelLayout.badgeWidth
                 row.badge.horizAlign = channelLayout.badgeHAlign
             else
+                if row.numberMuted = true
+                    row.numberMuted = false
+                    uiSetColor(row.number, "0x1AC4D8FF")
+                end if
                 ' Classic: restore the badge lane in case the style was just switched.
                 row.badge.translation = [180, channelLayout.indicatorY]
                 row.badge.width = 55
@@ -654,6 +664,9 @@ sub drawGuide()
     x = timeX + (now - m.viewStart) / 6
     m.nowLine.visible = x >= timeX and x < 1824
     if m.nowLine.visible then m.nowLine.translation = [x, 300]
+    ' Broadcast: a dot on top of the now line marks "now" instead of a colored cell.
+    m.nowDot.visible = m.nowLine.visible and m.settings.guideStyle = "broadcast"
+    if m.nowDot.visible then m.nowDot.translation = [x - 5, 294]
     updateGuideFooter()
     clearGuideProgramSummary()
     if m.filtered.count() = 0
@@ -725,6 +738,7 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
     ' Guide style (Settings > Live TV): broadcast is a clean look: every cell is a
     ' flat, rounded tile with a thin gap, and the airing program is a little lighter.
     broadcast = m.settings.guideStyle = "broadcast"
+    oneLine = geometry.doesExist("oneLine")
     gap = 1
     if broadcast then gap = 3
     nowSeconds = uiNow()
@@ -761,6 +775,7 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             tile.title.visible = width > 40
             tile.title.translation = [14, geometry.titleY]
             tile.title.height = geometry.titleHeight
+            if oneLine then tile.title.vertAlign = "center" else tile.title.vertAlign = "top"
             if tile.subtitle <> invalid then tile.subtitle.visible = false
             textWidth = width - 28
             if textWidth < 1 then textWidth = 1
@@ -773,7 +788,7 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             focused = selected and cell.startsAt <= m.anchor and cell.endsAt > m.anchor and not m.primaryNavigation.active and not m.navigator.active and m.picker = invalid and not m.details.active and not m.searchView.active
             inset = 2
             if broadcast then inset = 3
-            if focused then inset = 4
+            if focused and not (broadcast and studio <> invalid) then inset = 4
             tile.fill.translation = [inset, inset]
             fillWidth = width - inset * 2
             if fillWidth < 1 then fillWidth = 1
@@ -787,20 +802,22 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                 ' No outline: the border takes the screen background so the fill
                 ' reads as one flat rounded tile.
                 uiSetColor(tile.border, "0x0A1628FF")
-                if airing then uiSetColor(tile.fill, "0x16324FFF")
             end if
             if studio <> invalid
                 ' Studio palette: lifted layers, accent-tinted airing cell and a
                 ' near-white focus cell with dark ink.
                 uiSetColor(tile.fill, studio.cell)
-                if airing then uiSetColor(tile.fill, studio.airing)
+                ' The Broadcast style leaves the airing program unhighlighted (the now
+                ' line marks "now"); Classic with Studio keeps the accent tint.
+                if airing and not broadcast then uiSetColor(tile.fill, studio.airing)
                 if broadcast then uiSetColor(tile.border, "0x0A1628FF")
             end if
-            if focused
+            if focused and not (broadcast and studio <> invalid)
                 uiSetColor(tile.border, "0xFFFFFEFF")
                 uiSetColor(tile.fill, "0x365163FF")
                 if studio <> invalid then uiSetColor(tile.fill, studio.focus)
             end if
+            if focused and broadcast and studio <> invalid then uiSetColor(tile.fill, studio.focus)
             inkMode = ""
             if studio <> invalid
                 inkMode = "light"
@@ -821,7 +838,12 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             end if
             cornerBounds = invalid
             if broadcast
-                cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight, radius: 10}
+                ' The cut-outs must sit on the VISIBLE cell: the fill is inset inside
+                ' the tile, and corners cut at the tile's outer edge left the fill's
+                ' corners square. A focus ring (theme colors only) is the one case
+                ' that still rounds the full tile.
+                cornerBounds = {x: inset, y: inset, w: width - inset * 2, h: geometry.tileHeight - inset * 2, radius: 10}
+                if focused and studio = invalid then cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight, radius: 14}
             else if m.settings.roundedProgramCells
                 cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight}
             end if
@@ -832,7 +854,14 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             if cell.program <> invalid
                 program = cell.program
                 secondary = guideTileSecondary(program, m.settings, width)
+                if oneLine then secondary = ""
                 tile.title.text = guideEpisodeTitle(program, m.settings, secondary)
+                if oneLine
+                    ' Title first, the episode after it ("Impractical Jokers  S13E6").
+                    tile.title.text = textValue(program.title)
+                    episodeText = programEpisodeText(program, m.settings)
+                    if episodeText <> "" then tile.title.text = left(tile.title.text + "   " + episodeText, 256)
+                end if
                 if not m.initialProgramReported
                     print "[guide-paint] first-program-ms="; m.metadataElapsed.totalMilliseconds()
                     m.initialProgramReported = true
@@ -865,7 +894,19 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                     tile.time.height = secondaryLayout.timeHeight
                 end if
                 tile.time.text = uiTime(program.startsAt) + " - " + uiTime(program.endsAt)
+                if oneLine then tile.time.text = ""
                 flags = programFlagPills(program, m.settings, textWidth, badgeWidthFactor, guideRecordingMark(m.recordingMarks, textValue(row.channelId), program))
+                if oneLine
+                    ' Only the flags that matter at a glance, and only on a cell wide enough for them.
+                    kept = []
+                    if width >= 220
+                        for each candidate in flags
+                            if candidate.label = "LIVE" or candidate.label = "NEW" or candidate.label = "REC" then kept.push(candidate)
+                        end for
+                    end if
+                    flags = kept
+                end if
+                flagRight = width - 10
                 for j = 0 to flags.count() - 1
                     flag = flags[j]
                     if j >= tile.badges.count()
@@ -879,6 +920,12 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                     badge = tile.badges[j]
                     badge.root.visible = true
                     badge.root.translation = [14 + flag.x, badgeY]
+                    if oneLine
+                        ' Right-aligned and vertically centered, after the title.
+                        flagRight = flagRight - flag.width
+                        badge.root.translation = [flagRight, int((geometry.tileHeight - geometry.badgeHeight) / 2)]
+                        flagRight = flagRight - 6
+                    end if
                     badge.surface.width = flag.width
                     badge.surface.height = geometry.badgeHeight
                     badge.surface.radius = geometry.badgeHeight / 2
@@ -895,6 +942,11 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                     badge.label.text = flag.label
                     offset = flag.x + flag.width + 8
                 end for
+                if oneLine and flags.count() > 0
+                    reserved = (width - 10) - flagRight
+                    tile.title.width = textWidth - reserved - 4
+                    if tile.title.width < 1 then tile.title.width = 1
+                end if
                 if hasReminder(m.reminders, row.uuid, program.id) then tile.title.text = "REM | " + tile.title.text
             end if
             if tile.displayScale <> geometry.scale or tile.titleFontHeight <> tile.title.height or tile.timeFontHeight <> tile.time.height
@@ -1821,4 +1873,9 @@ function guideStudioCurrent() as dynamic
     palette = uiResolvedPalette(uiAppearance())
     if not guideStudioActive(m.settings, palette.lightMode = true) then return invalid
     return guideStudioPalette(palette.background, palette.accent)
+end function
+
+' Channel logos are rounded when the setting is on, and always in the Broadcast style.
+function guideLogosRounded() as boolean
+    return m.settings.roundedGuideLogos = true or m.settings.guideStyle = "broadcast"
 end function

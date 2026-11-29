@@ -90,7 +90,9 @@ sub main()
             end for
         end for
         for each withSubtitles in [true, false]
-            assertEqual(guidePresentationGeometry("preview", withSubtitles, 100, "broadcast").rowCount, 8, "broadcast shows eight channels")
+            assertEqual(guidePresentationGeometry("preview", withSubtitles, 100, "broadcast").rowCount, 9, "broadcast shows nine channels")
+            assertEqual(guidePresentationGeometry("preview", withSubtitles, 100, "broadcast").doesExist("oneLine"), true, "broadcast cells are one line")
+            assertEqual(guidePresentationGeometry("preview", withSubtitles, 100).doesExist("oneLine"), false, "classic cells keep their lines")
             assertEqual(guidePresentationGeometry("preview", withSubtitles, 100).rowCount < 8, true, "classic keeps its taller rows")
             slim = guidePresentationGeometry("preview", withSubtitles, 100, "broadcast")
             if slim.tileHeight >= slim.rowHeight then stop

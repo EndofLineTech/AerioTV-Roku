@@ -125,8 +125,8 @@ end function
 ' the logo. FAV sits under the number and the catch-up icon above it.
 function guideBroadcastRail(row as object, settings as object, base as object) as object
     layout = base
-    columnX = 10
-    columnWidth = 50
+    columnX = 8
+    columnWidth = 36
     layout.numberX = columnX
     layout.numberWidth = columnWidth
     layout.numberY = 0
@@ -139,17 +139,19 @@ function guideBroadcastRail(row as object, settings as object, base as object) a
     layout.badgeHAlign = "center"
     layout.catchupX = columnX + int((columnWidth - 20) / 2)
     layout.catchupY = 4
-    left = columnX + columnWidth + 6
+    left = columnX + columnWidth + 4
     layout.textX = left
     if settings.showLogos
-        logoSide = 46
+        logoSide = 50
         logoHeight = row.tileHeight - 20
         if logoHeight > logoSide then logoHeight = logoSide
         layout.logo = boundedChannelLogo(left, row.tileHeight, settings.channelLogoSize, logoSide, logoSide, logoSide, logoHeight)
         layout.textX = left + layout.logo.w + 8
     end if
-    layout.nameWidth = 230 - layout.textX
+    layout.nameWidth = 232 - layout.textX
     nameHeight = base.nameHeight
+    ' Two lines at about 19 px so a full channel name wraps instead of being cut off.
+    if not row.basic then nameHeight = guideScalePixels(52, row.scale)
     if nameHeight > row.tileHeight - 8 then nameHeight = row.tileHeight - 8
     layout.nameHeight = nameHeight
     layout.nameY = int((row.tileHeight - nameHeight) / 2)
@@ -191,10 +193,10 @@ function guidePresentationGeometry(density as string, showSubtitles = true as bo
         ' Broadcast: slimmer rows so the guide shows eight channels, not six or
         ' seven. Basic density is already slim and is left as it is.
         if style = "broadcast"
-            row = {basic: false, rowHeight: 76, tileHeight: 72, titleY: 8, titleHeight: 30, timeY: 40, timeHeight: 26, badgeY: 42}
-            if showSubtitles
-                row = {basic: false, rowHeight: 84, tileHeight: 80, titleY: 6, titleHeight: 28, timeY: 56, timeHeight: 22, badgeY: 55, withSubtitle: {titleY: 5, titleHeight: 27, subtitleY: 32, subtitleHeight: 22, timeY: 56, timeHeight: 21, badgeY: 55}}
-            end if
+            ' One line per cell (title, episode inline, a small NEW/LIVE flag): the
+            ' time lives in the header and the summary, not in every cell. Nine
+            ' channels fit. The subtitle setting does not apply to this layout.
+            row = {basic: false, oneLine: true, rowHeight: 72, tileHeight: 68, titleY: 14, titleHeight: 40, timeY: 50, timeHeight: 18, badgeY: 44}
         end if
         viewport = 672
     end if
