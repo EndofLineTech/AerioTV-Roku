@@ -187,6 +187,7 @@ sub onSettingsHubSelection(event as object)
             refreshSettingsHub()
             return
         end if
+        if item.key = "guideStyle" and item.value = "broadcast" then adoptBroadcastTheme()
     else if item.scope = "account"
         before = copyJson(m.accountPreferences)
         m.accountPreferences = setCanonicalPreference(m.accountPreferences, item.key, item.value)
@@ -216,3 +217,19 @@ function persistRemoteMap(map as object) as boolean
     applyDevicePreferences()
     return saved
 end function
+
+' Picking the Broadcast guide style moves the device to the Primetime theme, its
+' default, but only from the untouched AerioTV default: a theme the owner chose
+' stays. A failed write restores the previous theme.
+sub adoptBroadcastTheme()
+    if m.devicePreferences.themePreset <> "aerio" then return
+    before = copyJson(m.devicePreferences)
+    beforeStore = copyJson(m.preferenceStore)
+    m.devicePreferences = normalizeDevicePreferences(setCanonicalPreference(m.devicePreferences, "themePreset", "primetime"))
+    if persistPreferences()
+        applyDevicePreferences()
+    else
+        m.devicePreferences = before
+        m.preferenceStore = beforeStore
+    end if
+end sub

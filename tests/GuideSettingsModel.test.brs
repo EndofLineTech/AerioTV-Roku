@@ -24,6 +24,24 @@ sub main()
     assertEqual(settings.channelLogoSize, 100, "upgraded guide keeps the stock logo size")
     assertEqual(settings.roundedGuideLogos, false, "guide logos default to square")
     assertEqual(settings.roundedProgramCells, false, "program cells default to square")
+    assertEqual(settings.guideStyle, "classic", "guide style defaults to the classic flat grid")
+    assertEqual(normalizeGuideSettings({guideStyle: "broadcast"}).guideStyle, "broadcast", "broadcast guide style is kept")
+    assertEqual(normalizeGuideSettings({guideStyle: "neon"}).guideStyle, "classic", "unknown guide style falls back to classic")
+    assertEqual(normalizeGuideSettings({guideStyle: 7}).guideStyle, "classic", "non-text guide style falls back to classic")
+    assertEqual(settings.guideColors, "auto", "guide colors default to auto")
+    assertEqual(normalizeGuideSettings({guideColors: "studio"}).guideColors, "studio", "studio colors are kept")
+    assertEqual(normalizeGuideSettings({guideColors: "neon"}).guideColors, "auto", "unknown guide colors fall back to auto")
+    assertEqual(guideStudioActive({guideStyle: "broadcast", guideColors: "auto"}, false), true, "auto uses Studio with Broadcast")
+    assertEqual(guideStudioActive({guideStyle: "classic", guideColors: "auto"}, false), false, "auto keeps the theme with Classic")
+    assertEqual(guideStudioActive({guideStyle: "classic", guideColors: "studio"}, false), true, "Studio can be chosen on Classic")
+    assertEqual(guideStudioActive({guideStyle: "broadcast", guideColors: "theme"}, false), false, "Theme wins over Broadcast")
+    assertEqual(guideStudioActive({guideStyle: "broadcast", guideColors: "studio"}, true), false, "light mode never uses Studio")
+    assertEqual(guideMixColor("0x000000FF", "0xFFFFFFFF", 0.0), "0x000000FF", "mix at zero keeps the base")
+    assertEqual(guideMixColor("0x000000FF", "0xFFFFFFFF", 1.0), "0xFFFFFFFF", "mix at one gives the top color")
+    assertEqual(guideMixColor("0x0A1628FF", "0xFFFFFFFF", 0.5), "0x858B94FF", "mix is a per-channel blend with padded hex")
+    studio = guideStudioPalette("0x0A1628FF", "0x1AC4D8FF")
+    if studio.rail = studio.cell or studio.cell = studio.airing or studio.airing = studio.focus then stop
+    assertEqual(len(studio.rail), 10, "palette colors are 8 digit hex")
     assertEqual(normalizeGuideSettings({channelLogoSize: "250"}).channelLogoSize, 100, "reject text in numeric logo size")
     assertEqual(normalizeGuideSettings({channelLogoSize: 999}).channelLogoSize, 100, "reject logo size above the wire range")
     assertEqual(normalizeGuideSettings({channelLogoSize: 122}).channelLogoSize, 100, "snap a valid peer setting to the nearest supported stop")
@@ -70,6 +88,35 @@ sub main()
                 font = uiScaledFontSize(21, noNumber.nameHeight / noNumber.nameLines, false, {textSize: 120})
                 assertEqual(font * 1.12 * noNumber.nameLines <= noNumber.nameHeight, true, "largest channel name stays inside the reserved row area")
             end for
+        end for
+        for each withSubtitles in [true, false]
+            assertEqual(guidePresentationGeometry("preview", withSubtitles, 100, "broadcast").rowCount, 9, "broadcast shows nine channels")
+            assertEqual(guidePresentationGeometry("preview", withSubtitles, 100, "broadcast").doesExist("oneLine"), true, "broadcast cells are one line")
+            assertEqual(guidePresentationGeometry("preview", withSubtitles, 100).doesExist("oneLine"), false, "classic cells keep their lines")
+            assertEqual(guidePresentationGeometry("preview", withSubtitles, 100).rowCount < 8, true, "classic keeps its taller rows")
+            slim = guidePresentationGeometry("preview", withSubtitles, 100, "broadcast")
+            if slim.tileHeight >= slim.rowHeight then stop
+            if slim.badgeY + slim.badgeHeight > slim.tileHeight + 1 then stop
+            if slim.timeY + slim.timeHeight > slim.tileHeight then stop
+        end for
+        assertEqual(guidePresentationGeometry("basic", true, 100, "broadcast").rowHeight, 64, "basic density is unchanged by the style")
+        assertEqual(guideRailWidth({guideStyle: "broadcast"}), 300, "broadcast widens the rail")
+        assertEqual(guideRailWidth({guideStyle: "classic"}), 240, "classic keeps the stock rail")
+        assertEqual(guideRailWidth({}), 240, "an unset style keeps the stock rail")
+        for each density in ["preview", "basic"]
+            row = guidePresentationGeometry(density, true, 100, "broadcast")
+            classicRail = guideChannelGeometry(row, {showLogos: true, showNumbers: true, showNames: true, channelLogoSize: 100, guideStyle: "classic"})
+            assertEqual(classicRail.doesExist("numberY"), false, "classic keeps the number in the top lane")
+            rail = guideChannelGeometry(row, {showLogos: true, showNumbers: true, showNames: true, channelLogoSize: 100, guideStyle: "broadcast"})
+            assertEqual(rail.numberHeight, row.tileHeight, "broadcast number column spans the tile height " + density)
+            assertEqual(rail.numberVAlign, "center", "broadcast number is vertically centered " + density)
+            if rail.numberX + rail.numberWidth > rail.logo.x then stop
+            if rail.logo.x + rail.logo.w > rail.textX then stop
+            if rail.logo.y < 0 or rail.logo.y + rail.logo.h > row.tileHeight then stop
+            if rail.textX + rail.nameWidth > guideRailWidth({guideStyle: "broadcast"}) then stop
+            if rail.nameY < 0 or rail.nameY + rail.nameHeight > row.tileHeight then stop
+            noLogo = guideChannelGeometry(row, {showLogos: false, showNumbers: true, showNames: true, channelLogoSize: 100, guideStyle: "broadcast"})
+            if noLogo.textX <= noLogo.numberX + noLogo.numberWidth then stop
         end for
         small = guideChannelGeometry(geometry, {showLogos: true, showNumbers: true, showNames: true, channelLogoSize: 25})
         large = guideChannelGeometry(geometry, {showLogos: true, showNumbers: true, showNames: true, channelLogoSize: 250})
