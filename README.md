@@ -119,7 +119,7 @@ cumulative summary, verification boundaries and remaining Beta limitations.
 
 - **Connections:** up to four named connection slots with scoped credentials,
   optional channel profile, safe API headers and explicit re-login. Direct M3U
-  with bounded XMLTV and session-only Xtream live/VOD/archive adapters are
+  with bounded XMLTV and remembered or session-only Xtream live/VOD/archive adapters are
   available for supported feed/transport variants.
 - **Server DVR:** browse, schedule, manage and play permitted Dispatcharr
   recordings, including guarded resume and supported growing files. No local
@@ -179,7 +179,7 @@ The comparison below is the historical v0.3.88 preview snapshot.
 | Feature | Roku — v0.3.88 preview | Apple TV — upstream | Android TV / Google TV — upstream |
 | --- | --- | --- | --- |
 | Dispatcharr connection | **Available** — API key or dashboard login | Available | Available |
-| Direct Xtream Codes connection | **Implemented for tested variants**; session-only credentials, bounded live/VOD/archive | Available | Available |
+| Direct Xtream Codes connection | **Implemented for tested variants**; per-connection remembered credentials, bounded live/VOD/archive | Available | Available |
 | Direct M3U + XMLTV connection | **Implemented for supported URL feeds**; raw gzip and oversized feeds remain limited | Available | Available |
 | Live TV and EPG grid | **Available** — source subtitles in default six-row Preview, compact option | Available | Available |
 | Unified TV search | **Available for Dispatcharr** — interleaved, permission-scoped EPG/Movies/TV Shows; direct feeds retain scoped search | Available | Available |
@@ -292,9 +292,11 @@ connection screen:
    credentials for your Dispatcharr account. These are **Dispatcharr dashboard
    credentials**, not provider/Xtream Codes credentials or the `rokudev` login.
    For direct M3U, supply a permitted playlist URL and optional XMLTV URL;
-   for direct Xtream, enter its URL and session-only username/password.
-4. Choose whether to enable **Remember API key** for Dispatcharr. See [connection storage](#connection-storage)
-   for what is saved on the device.
+   for direct Xtream, enter its URL and username/password. **Remember XC
+   credentials** is on by default for Xtream; turn it off for session-only use.
+4. Choose whether to enable **Remember API key** for Dispatcharr. Xtream
+   credentials are stored separately for their saved connection. See
+   [connection storage](#connection-storage) for what is saved on the device.
 5. Select **Connect**. The guide opens after the authorized lineup loads.
 6. Highlight a currently airing channel/program and press **OK** to watch.
 
@@ -949,6 +951,14 @@ saved connection and account preferences while retaining the device's Remember
 policy. Preferences and VOD state are locally account-scoped; there is no cloud
 sync. Changing the URL clears the entered API key and dashboard password,
 preventing accidental reuse at a different server.
+
+**Remember XC credentials** is on by default for each Xtream connection. After a
+successful sign-in, the username and password are saved in a separate Roku app
+registry entry and reused on the next launch. The registry is not encrypted; a
+person with access to the Roku can use remembered credentials. Turn the option
+off to remove them and keep credentials session-only. Changing the Xtream server
+URL or forgetting that connection also removes its saved credentials. Credentials
+are never included in the saved connection list or diagnostic output.
 
 ## Remote controls
 

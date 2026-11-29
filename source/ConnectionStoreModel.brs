@@ -21,6 +21,55 @@ function connectionRegistryKey(id as string) as string
     return "connKey_" + id
 end function
 
+' Direct Xtream secrets stay separate from connectionsV1 and are bound to the
+' saved server URL so a changed endpoint can never inherit old credentials.
+function connectionXtreamCredentialsKey(id as string) as string
+    if not CreateObject("roRegex", "^[A-Za-z0-9-]{1,40}$", "").isMatch(id) then return ""
+    return "connXC_" + id
+end function
+
+function storedXtreamCredentials(registry as object, entry as object) as object
+    empty = {username: "", password: ""}
+    if entry = invalid or entry.provider <> "xtream" or entry.rememberXtream <> true then return empty
+    key = connectionXtreamCredentialsKey(entry.id)
+    if key = "" then return empty
+    raw = registry.read(key)
+    if raw = "" then return empty
+    saved = ParseJson(raw)
+    if type(saved) <> "roAssociativeArray" or saved.schema <> 1 or saved.url <> entry.url then return empty
+    username = textValue(saved.username)
+    password = textValue(saved.password)
+    if username = "" or password = "" or len(username) > 64 or len(password) > 64 then return empty
+    printable = CreateObject("roRegex", "^[\x21-\x7E]{1,64}$", "")
+    if not printable.isMatch(username) or not printable.isMatch(password) then return empty
+    return {username: username, password: password}
+end function
+
+function saveXtreamCredentials(registry as object, entry as object, username as string, password as string) as boolean
+    if entry = invalid or entry.provider <> "xtream" or entry.rememberXtream <> true or entry.url = "" then return false
+    if username = "" or password = "" or len(username) > 64 or len(password) > 64 then return false
+    printable = CreateObject("roRegex", "^[\x21-\x7E]{1,64}$", "")
+    if not printable.isMatch(username) or not printable.isMatch(password) then return false
+    key = connectionXtreamCredentialsKey(entry.id)
+    if key = "" then return false
+    previous = registry.read(key)
+    serialized = FormatJson({schema: 1, url: entry.url, username: username, password: password})
+    if not registry.write(key, serialized) then return false
+    if registry.flush() then return true
+    if previous = "" then registry.delete(key) else registry.write(key, previous)
+    registry.flush()
+    return false
+end function
+
+function deleteStoredXtreamCredentials(registry as object, entry as object) as boolean
+    if entry = invalid then return false
+    key = connectionXtreamCredentialsKey(entry.id)
+    if key = "" then return false
+    removed = true
+    if registry.read(key) <> "" then removed = registry.delete(key)
+    return registry.flush() and removed
+end function
+
 function connectionNameValid(name as string) as boolean
     if name = "" or len(name) > 48 then return false
     return not CreateObject("roRegex", "[\x00-\x1F<>]", "").isMatch(name)
@@ -91,6 +140,7 @@ function normalizeConnectionEntry(raw as dynamic) as dynamic
         accountId: accountId, profileId: profileId, remember: raw.remember = true and raw.provider = "dispatcharr"
         channelProfileIds: ids, guideDays: days, catchupOffsetMinutes: offset, vodEnabled: raw.vodEnabled <> false
         accountUsername: textValue(raw.accountUsername), sourceDigest: sourceDigest, sessionUrl: raw.sessionUrl = true and raw.provider = "m3u"
+        rememberXtream: raw.rememberXtream <> false and raw.provider = "xtream"
     }
 end function
 
@@ -155,7 +205,7 @@ end function
 
 function connectionStoreAdd(store as object, id as string, name as string, provider = "dispatcharr" as string) as dynamic
     if store.readOnly = true or store.entries.count() >= 4 or connectionStoreEntry(store, id) <> invalid then return invalid
-    entry = normalizeConnectionEntry({id: id, name: name, provider: provider, url: "", remember: provider = "dispatcharr"})
+    entry = normalizeConnectionEntry({id: id, name: name, provider: provider, url: "", remember: provider = "dispatcharr", rememberXtream: provider = "xtream"})
     if entry = invalid then return invalid
     result = copyJson(store)
     result.entries.push(entry)
@@ -184,7 +234,7 @@ function connectionStoreUpdate(store as object, id as string, patch as object) a
     result = copyJson(store)
     for i = 0 to result.entries.count() - 1
         if result.entries[i].id = id
-            for each key in ["url", "epgUrl", "localUrl", "userAgent", "referer", "authMode", "accountId", "profileId", "remember", "channelProfileIds", "guideDays", "catchupOffsetMinutes", "vodEnabled", "accountUsername", "sourceDigest", "sessionUrl"]
+            for each key in ["url", "epgUrl", "localUrl", "userAgent", "referer", "authMode", "accountId", "profileId", "remember", "channelProfileIds", "guideDays", "catchupOffsetMinutes", "vodEnabled", "accountUsername", "sourceDigest", "sessionUrl", "rememberXtream"]
                 if patch.doesExist(key) then entry[key] = patch[key]
             end for
             if patch.doesExist("profileId") and not patch.doesExist("channelProfileIds") then entry.channelProfileIds = []
