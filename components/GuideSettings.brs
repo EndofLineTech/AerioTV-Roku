@@ -32,7 +32,7 @@ sub refreshPresentation()
 end sub
 
 function currentGuideGeometry() as object
-    return guidePresentationGeometry(m.settings.guideDensity, m.settings.showSubtitles, m.settings.guideDisplayScale)
+    return guidePresentationGeometry(m.settings.guideDensity, m.settings.showSubtitles, m.settings.guideDisplayScale, m.settings.guideStyle)
 end function
 
 function applyHubGuideSetting(key as string, value as dynamic) as dynamic

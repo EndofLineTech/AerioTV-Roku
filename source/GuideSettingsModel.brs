@@ -173,7 +173,7 @@ function guideRowPoolSize() as integer
     return 11
 end function
 
-function guidePresentationGeometry(density as string, showSubtitles = true as boolean, rawScale = 100 as dynamic) as object
+function guidePresentationGeometry(density as string, showSubtitles = true as boolean, rawScale = 100 as dynamic, style = "classic" as string) as object
     scale = normalizeGuideDisplayScale(rawScale)
     if density = "basic"
         row = {basic: true, rowHeight: 64, tileHeight: 60, titleY: 3, titleHeight: 27, timeY: 32, timeHeight: 24, badgeY: 34}
@@ -183,6 +183,14 @@ function guidePresentationGeometry(density as string, showSubtitles = true as bo
         row = {basic: false, rowHeight: 96, tileHeight: 95, titleY: 14, titleHeight: 37, timeY: 55, timeHeight: 29, badgeY: 57}
         if showSubtitles
             row = {basic: false, rowHeight: 112, tileHeight: 111, titleY: 14, titleHeight: 37, timeY: 74, timeHeight: 25, badgeY: 75, withSubtitle: {titleY: 8, titleHeight: 31, subtitleY: 43, subtitleHeight: 27, timeY: 78, timeHeight: 23, badgeY: 77}}
+        end if
+        ' Broadcast: slimmer rows so the guide shows eight channels, not six or
+        ' seven. Basic density is already slim and is left as it is.
+        if style = "broadcast"
+            row = {basic: false, rowHeight: 76, tileHeight: 72, titleY: 8, titleHeight: 30, timeY: 40, timeHeight: 26, badgeY: 42}
+            if showSubtitles
+                row = {basic: false, rowHeight: 84, tileHeight: 80, titleY: 6, titleHeight: 28, timeY: 56, timeHeight: 22, badgeY: 55, withSubtitle: {titleY: 5, titleHeight: 27, subtitleY: 32, subtitleHeight: 22, timeY: 56, timeHeight: 21, badgeY: 55}}
+            end if
         end if
         viewport = 672
     end if

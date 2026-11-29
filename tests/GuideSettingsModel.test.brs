@@ -75,8 +75,17 @@ sub main()
                 assertEqual(font * 1.12 * noNumber.nameLines <= noNumber.nameHeight, true, "largest channel name stays inside the reserved row area")
             end for
         end for
+        for each withSubtitles in [true, false]
+            assertEqual(guidePresentationGeometry("preview", withSubtitles, 100, "broadcast").rowCount, 8, "broadcast shows eight channels")
+            assertEqual(guidePresentationGeometry("preview", withSubtitles, 100).rowCount < 8, true, "classic keeps its taller rows")
+            slim = guidePresentationGeometry("preview", withSubtitles, 100, "broadcast")
+            if slim.tileHeight >= slim.rowHeight then stop
+            if slim.badgeY + slim.badgeHeight > slim.tileHeight + 1 then stop
+            if slim.timeY + slim.timeHeight > slim.tileHeight then stop
+        end for
+        assertEqual(guidePresentationGeometry("basic", true, 100, "broadcast").rowHeight, 64, "basic density is unchanged by the style")
         for each density in ["preview", "basic"]
-            row = guidePresentationGeometry(density, true, 100)
+            row = guidePresentationGeometry(density, true, 100, "broadcast")
             classicRail = guideChannelGeometry(row, {showLogos: true, showNumbers: true, showNames: true, channelLogoSize: 100, guideStyle: "classic"})
             assertEqual(classicRail.doesExist("numberY"), false, "classic keeps the number in the top lane")
             rail = guideChannelGeometry(row, {showLogos: true, showNumbers: true, showNames: true, channelLogoSize: 100, guideStyle: "broadcast"})
