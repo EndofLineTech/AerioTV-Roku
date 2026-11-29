@@ -575,9 +575,12 @@ sub drawGuide()
             row.name.height = channelLayout.nameHeight
             row.name.maxLines = channelLayout.nameLines
             lineHeight = channelLayout.nameHeight / channelLayout.nameLines
-            if row.nameLineHeight <> lineHeight or row.displayScale <> geometry.scale
+            nameFontBase = 21
+            if m.settings.guideStyle = "broadcast" then nameFontBase = 18
+            if row.nameLineHeight <> lineHeight or row.displayScale <> geometry.scale or row.nameFontBase <> nameFontBase
                 row.nameLineHeight = lineHeight
-                uiSetFont(row.name, 21, "font", false, lineHeight, geometry.scale)
+                row.nameFontBase = nameFontBase
+                uiSetFont(row.name, nameFontBase, "font", false, lineHeight, geometry.scale)
             end if
             if row.displayScale <> geometry.scale
                 row.displayScale = geometry.scale
@@ -849,6 +852,7 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             end if
             uiLayoutCutoutCorners(tile.root, tile.corners, cornerBounds, "0x0A1628FF")
             tile.title.text = gapText()
+            tile.fit = invalid
             tile.time.text = ""
             offset = 0
             if cell.program <> invalid
@@ -856,11 +860,17 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                 secondary = guideTileSecondary(program, m.settings, width)
                 if oneLine then secondary = ""
                 tile.title.text = guideEpisodeTitle(program, m.settings, secondary)
+                split = guideSplitTitleTag(tile.title.text)
+                tile.title.text = split.title
+                plainTitle = split.title
+                episodeText = ""
                 if oneLine
                     ' Title first, the episode after it ("Impractical Jokers  S13E6").
-                    tile.title.text = textValue(program.title)
+                    split = guideSplitTitleTag(textValue(program.title))
+                    plainTitle = split.title
+                    tile.title.text = plainTitle
                     episodeText = programEpisodeText(program, m.settings)
-                    if episodeText <> "" then tile.title.text = left(tile.title.text + "   " + episodeText, 256)
+                    if episodeText <> "" then tile.title.text = left(plainTitle + "   " + episodeText, 256)
                 end if
                 if not m.initialProgramReported
                     print "[guide-paint] first-program-ms="; m.metadataElapsed.totalMilliseconds()
@@ -904,6 +914,16 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                             if candidate.label = "LIVE" or candidate.label = "NEW" or candidate.label = "REC" then kept.push(candidate)
                         end for
                     end if
+                    ' A NEW / LIVE tag the provider put in the title becomes a real badge.
+                    if split.tag <> "" and width >= 220
+                        have = false
+                        for each candidate in kept
+                            if candidate.label = split.tag then have = true
+                        end for
+                        if not have
+                            if split.tag = "LIVE" then kept.push({key: "live", label: "LIVE", color: "0xFF4757FF", width: int(56 * badgeWidthFactor + 0.5), x: 0}) else kept.push({key: "new", label: "NEW", color: "0x27AE60FF", width: int(46 * badgeWidthFactor + 0.5), x: 0})
+                        end if
+                    end if
                     flags = kept
                 end if
                 flagRight = width - 10
@@ -942,10 +962,13 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                     badge.label.text = flag.label
                     offset = flag.x + flag.width + 8
                 end for
-                if oneLine and flags.count() > 0
-                    reserved = (width - 10) - flagRight
+                if oneLine
+                    reserved = 0
+                    if flags.count() > 0 then reserved = (width - 10) - flagRight
                     tile.title.width = textWidth - reserved - 4
                     if tile.title.width < 1 then tile.title.width = 1
+                    ' Remembered so the episode can be dropped if it will not fit whole.
+                    if episodeText <> "" then tile.fit = {plain: plainTitle, available: tile.title.width}
                 end if
                 if hasReminder(m.reminders, row.uuid, program.id) then tile.title.text = "REM | " + tile.title.text
             end if
@@ -955,6 +978,14 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                 tile.timeFontHeight = tile.time.height
                 uiSetFont(tile.title, 25, "font", false, tile.title.height, geometry.scale)
                 uiSetFont(tile.time, 20, "font", true, tile.time.height, geometry.scale)
+            end if
+            if tile.fit <> invalid
+                ' "Title  S1..." reads worse than the title alone: drop the episode
+                ' unless it fits in full.
+                tile.title.width = 0
+                needed = tile.title.localBoundingRect().width
+                tile.title.width = tile.fit.available
+                if needed > tile.fit.available then tile.title.text = tile.fit.plain
             end if
             remaining = textWidth - offset
             showTime = false

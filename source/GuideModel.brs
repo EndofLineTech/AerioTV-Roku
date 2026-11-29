@@ -383,3 +383,38 @@ function guideCachePrograms(cache as object, key as string, startsAt as integer,
     end for
     return result
 end function
+
+' Providers append superscript tags to titles ("Question Period" + small NEW). The
+' Roku font has no glyphs for those modifier letters, so each one draws as an empty
+' box. This removes them from the title and, when they spell NEW or LIVE, returns
+' that as the tag so the cell can show a real badge instead.
+function guideIsModifierLetter(code as integer) as boolean
+    return (code >= &h1D2C and code <= &h1DBF) or (code >= &h2070 and code <= &h209F) or (code >= &h2B0 and code <= &h2FF)
+end function
+
+function guideModifierLetterMap() as object
+    return {"7469": "A", "7471": "B", "7472": "D", "7473": "E", "7475": "G", "7476": "H", "7477": "I", "7478": "J", "7479": "K", "7480": "L", "7481": "M", "7482": "N", "7484": "O", "7486": "P", "7487": "R", "7488": "T", "7489": "U", "7490": "W", "7515": "V"}
+end function
+
+function guideSplitTitleTag(title as string) as object
+    result = {title: title, tag: ""}
+    cleaned = ""
+    letters = ""
+    found = false
+    letterMap = guideModifierLetterMap()
+    for i = 1 to len(title)
+        c = mid(title, i, 1)
+        code = asc(c)
+        if guideIsModifierLetter(code)
+            found = true
+            key = stri(code).trim()
+            if letterMap.doesExist(key) then letters += letterMap[key]
+        else
+            cleaned += c
+        end if
+    end for
+    if not found then return result
+    result.title = cleaned.trim()
+    if letters = "NEW" or letters = "LIVE" then result.tag = letters
+    return result
+end function
