@@ -57,6 +57,11 @@ sub applySelectedConnection()
     m.xcTimezone = ""
     m.xcLiveFormat = ""
     m.selectedProfileName = ""
+    if entry <> invalid and entry.provider = "xtream"
+        savedXtream = storedXtreamCredentials(m.registry, entry)
+        m.username = savedXtream.username
+        m.password = savedXtream.password
+    end if
 end sub
 
 sub cancelProfileTask()
@@ -315,6 +320,26 @@ sub changeConnectionRemember(remember as boolean)
     end if
 end sub
 
+sub changeXtreamRemember()
+    entry = connectionStoreEntry(m.connectionStore, m.selectedConnectionId)
+    if entry = invalid or entry.provider <> "xtream" then return
+    remember = not entry.rememberXtream
+    if not remember and not deleteStoredXtreamCredentials(m.registry, entry)
+        showNotice("Could not remove saved Xtream credentials; Remember is unchanged.")
+        return
+    end if
+    updated = connectionStoreUpdate(m.connectionStore, entry.id, {rememberXtream: remember})
+    if updated = invalid or not saveConnectionStore(m.registry, updated)
+        showNotice("Could not save the Xtream credential preference.")
+        return
+    end if
+    m.connectionStore = updated
+    if not remember
+        m.username = ""
+        m.password = ""
+    end if
+end sub
+
 sub updateConnectionUrl(base as string)
     if not userProfileConnectionSetupAllowed() then return
     if m.busy = true or m.profileSwitchContext <> invalid then return
@@ -350,6 +375,10 @@ sub updateConnectionUrl(base as string)
     ' but must never send that key to a different server after relaunch.
     if not deleteStoredConnectionKey(entry)
         m.status = "Could not remove the old server's key. URL was not changed."
+        return
+    end if
+    if entry.provider = "xtream" and not deleteStoredXtreamCredentials(m.registry, entry)
+        m.status = "Could not remove the old server's Xtream credentials. URL was not changed."
         return
     end if
     updated = connectionStoreUpdate(m.connectionStore, entry.id, {url: base})
@@ -601,6 +630,8 @@ sub completeDirectConnection(result as object, entry as object, xcUsername = "" 
     m.startMiniAfterPlayback = false
     m.xcUsername = xcUsername
     m.xcPassword = xcPassword
+    m.username = ""
+    m.password = ""
     m.xcTimezone = textValue(result.timezone)
     if entry.provider = "xtream" then m.xcLiveFormat = textValue(result.liveFormat)
     guideUrl = m.guideUrl
@@ -982,7 +1013,7 @@ sub addSavedConnection(provider = "dispatcharr" as string)
     applySelectedConnection()
     m.status = "New Dispatcharr connection. Remember API key is on; turn it off for session-only sign-in."
     if provider = "m3u" then m.status = "Direct M3U connection. Enter playlist and optional XMLTV URLs."
-    if provider = "xtream" then m.status = "Xtream connection. Enter its Dispatcharr URL and session-only credentials."
+    if provider = "xtream" then m.status = "Xtream connection. Remember XC credentials is on; turn it off for session-only sign-in."
     drawSetup()
 end sub
 

@@ -12,9 +12,10 @@ episodes come from `get_series_info&series_id=...`; movie details use
 
 The adapter normalizes movie, series, season-zero and episode identities in
 the connection's own account scope. XC responses and remote artwork URLs are
-not copied into saved state. Credentials remain in memory for the active
-connection, are cleared from each completed Task, and are used to construct
-same-server `/movie/` or `/series/` playback URLs only when a title is played.
+not copied into saved state. Credentials stay in memory for the active
+connection, are cleared from each completed Task, and can also be remembered
+separately in the Roku registry after successful sign-in. They are used to
+construct same-server `/movie/` or `/series/` playback URLs only when a title is played.
 The live connection checks the account's movie and series category endpoints
 before showing either library tab; missing, denied or oversized category
 responses leave that tab disabled without blocking live TV. Its existing XMLTV

@@ -260,12 +260,19 @@ sub init()
         m.guideUrl = selectedConnection.epgUrl
         m.remember = selectedConnection.remember
         if m.remember and launchRestoreReady then m.apiKey = storedConnectionKey(m.registry, selectedConnection)
+        if selectedConnection.provider = "xtream"
+            savedXtream = storedXtreamCredentials(m.registry, selectedConnection)
+            m.username = savedXtream.username
+            m.password = savedXtream.password
+        end if
         m.global.authHeaderMode = selectedConnection.authMode
         m.global.httpUserAgent = dispatcharrUserAgent(selectedConnection.userAgent)
         m.global.httpReferer = textValue(selectedConnection.referer)
     end if
-    m.username = ""
-    m.password = ""
+    if selectedConnection = invalid or selectedConnection.provider <> "xtream"
+        m.username = ""
+        m.password = ""
+    end if
     m.authMode = "key"
     m.rokuAccount = CreateObject("roSGNode", "ChannelStore")
     m.rokuAccount.observeField("userData", "onRokuUserData")
@@ -319,6 +326,9 @@ sub init()
     m.top.setFocus(true)
     if welcome then signalStartupComplete()
     if m.baseUrl <> "" and m.apiKey <> "" then connectServer(true)
+    if selectedConnection <> invalid and selectedConnection.provider = "xtream" and m.baseUrl <> "" and m.username <> "" and m.password <> ""
+        connectServer(true)
+    end if
 end sub
 
 function signalStartupComplete() as boolean
@@ -528,9 +538,12 @@ sub drawSetup()
         m.setupRows[1].title = "Xtream server"
         if m.baseUrl = "" then m.setupRows[1].value = "http://your-dispatcharr-server:9191"
         m.setupRows.push({field: "username", title: "XC username", value: m.username})
-        passwordText = "Select to enter (session only)"
+        passwordText = "Select to enter"
         if m.password <> "" then passwordText = "****************"
         m.setupRows.push({field: "password", title: "XC password", value: passwordText})
+        rememberXtream = "Off — this session only"
+        if selectedConnection.rememberXtream then rememberXtream = "On — stored in this Roku's app registry"
+        m.setupRows.push({field: "rememberXtream", title: "Remember XC credentials", value: rememberXtream})
     else
         m.setupRows.push({field: "method", title: "Sign-in method", value: method})
         guideText = m.guideUrl
@@ -641,6 +654,10 @@ sub editSetupField()
         return
     else if field = "remember"
         changeConnectionRemember(not m.remember)
+        drawSetup()
+        return
+    else if field = "rememberXtream"
+        changeXtreamRemember()
         drawSetup()
         return
     else if field = "profile"
@@ -967,7 +984,10 @@ sub completeConnection(result as dynamic)
             return
         end if
         if entry.provider = "xtream"
+            credentialsSaved = true
+            if entry.rememberXtream then credentialsSaved = saveXtreamCredentials(m.registry, entry, m.username, m.password)
             completeDirectConnection(result, entry, m.username, m.password)
+            if entry.rememberXtream and not credentialsSaved then showNotice("Connected, but XC credentials could not be saved. Check Roku app storage.")
             return
         end if
     end if

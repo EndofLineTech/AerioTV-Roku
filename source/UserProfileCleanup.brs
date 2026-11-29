@@ -39,6 +39,8 @@ function forgetUserProfileConnection(registry as object, connections as object, 
         changes["settingsV1"] = encoded.text
     end if
     changes[connectionRegistryKey(slotId)] = ""
+    xtreamKey = connectionXtreamCredentialsKey(slotId)
+    if xtreamKey <> "" then changes[xtreamKey] = ""
     changes[userProfileStoreKey(slotId)] = ""
     pendingRetirement = userProfileRetirementKey(slotId)
     if registry.exists(pendingRetirement) then changes[pendingRetirement] = ""
