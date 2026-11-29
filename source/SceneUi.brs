@@ -68,6 +68,7 @@ function uiResolvedPalette(preferences as object) as object
         forest: ["080F0A", "0E1A10", "4ADE80", "F3F8F4", "16A34A"]
         lavender: ["0C0A12", "130F1E", "A78BFA", "F7F5FC", "7C3AED"]
         monochrome: ["0A0A0A", "111111", "E2E8F0", "F5F5F5", "475569"]
+        primetime: ["0E1116", "171C24", "5BA8F0", "F4F6F8", "1D68C4"]
         light: ["0E1518", "17211F", "3E9EAC", "F6F8FA", "2B7A86"]
     }
     preset = "aerio"

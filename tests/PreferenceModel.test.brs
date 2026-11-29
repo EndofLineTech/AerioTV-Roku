@@ -90,6 +90,8 @@ sub main()
     repaired = normalizeDevicePreferences(wrongCase)
     assertEqual(repaired.audioGuide, true, "displayed Audio Guide choice migrates to runtime field")
     assertEqual(repaired.themePreset, "lavender", "displayed theme choice migrates to runtime field")
+    assertEqual(normalizeDevicePreferences({themePreset: "primetime"}).themePreset, "primetime", "the Primetime theme is a valid choice")
+    assertEqual(normalizeDevicePreferences({themePreset: "neon"}).themePreset, "aerio", "an unknown theme falls back to the default")
     lowered = {}
     lowered.setModeCaseSensitive()
     lowered.infoontune = false

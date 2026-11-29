@@ -115,7 +115,7 @@ function settingsHubAllEntries(page as string, model as object) as object
         ]
     end if
     if page = "appearance" then return [
-        {title: "Color theme", scope: "device", key: "themePreset", values: ["aerio", "midnight", "sunset", "forest", "lavender", "monochrome", "light"]}
+        {title: "Color theme", scope: "device", key: "themePreset", values: ["aerio", "midnight", "sunset", "forest", "lavender", "monochrome", "light", "primetime"]}
         {title: "Appearance mode", scope: "device", key: "appearanceMode", values: ["dark", "light"]}
         {title: "True Black Background", scope: "device", key: "trueBlack", values: [true, false]}
         {title: "Custom accent (hex RGB)", action: "customAccent"}
@@ -277,7 +277,7 @@ function settingsValueText(value as dynamic, key = "" as string) as string
     end if
     if key = "textSize" or key = "subtextSize" or key = "vodDisplayScale" or key = "guideDisplayScale" then return value.toStr() + "%"
     if key = "themePreset"
-        names = {aerio: "AerioTV", midnight: "Midnight", sunset: "Sunset", forest: "Forest", lavender: "Lavender", monochrome: "Monochrome", light: "Neutral"}
+        names = {aerio: "AerioTV", midnight: "Midnight", sunset: "Sunset", forest: "Forest", lavender: "Lavender", monochrome: "Monochrome", light: "Neutral", primetime: "Primetime"}
         if names.doesExist(textValue(value)) then return names[value]
     end if
     if key = "appearanceMode"
