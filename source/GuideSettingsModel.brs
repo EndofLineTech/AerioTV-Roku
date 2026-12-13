@@ -47,6 +47,14 @@ function normalizeGuideSettings(raw as dynamic) as object
     for each field in ["roundedGuideLogos", "roundedProgramCells"]
         if type(p[field]) <> "Boolean" and type(p[field]) <> "roBoolean" then p[field] = false
     end for
+    ' Guide style: "classic" (the flat grid, default) or "broadcast" (rounded,
+    ' gapped, accent-lit TV-listings look). Anything else falls back to classic.
+    p.guideStyle = textValue(p.guideStyle)
+    if p.guideStyle <> "broadcast" then p.guideStyle = "classic"
+    ' Guide colors: "auto" (Studio with Broadcast, the app theme with Classic),
+    ' "theme" (always the app theme) or "studio" (always Studio).
+    p.guideColors = textValue(p.guideColors)
+    if p.guideColors <> "theme" and p.guideColors <> "studio" then p.guideColors = "auto"
     return p
 end function
 
@@ -107,6 +115,48 @@ function guideChannelGeometry(row as object, settings as object) as object
     end if
     layout.nameWidth = 230 - layout.textX
     if settings.showLogos and settings.channelLogoSize = 100 and row.scale = 100 then layout.nameWidth = 150
+    if settings.guideStyle = "broadcast" then layout = guideBroadcastRail(row, settings, layout)
+    return layout
+end function
+
+' Broadcast guide style: the channel number is its own column beside the logo
+' and name (number | logo | name), vertically centered in the tile, the way a
+' printed listings grid reads. Classic keeps the number in the top lane above
+' the logo. FAV sits under the number and the catch-up icon above it.
+function guideBroadcastRail(row as object, settings as object, base as object) as object
+    layout = base
+    columnX = 8
+    columnWidth = 36
+    layout.numberX = columnX
+    layout.numberWidth = columnWidth
+    layout.numberY = 0
+    layout.numberHeight = row.tileHeight
+    layout.numberVAlign = "center"
+    layout.numberHAlign = "center"
+    layout.badgeX = columnX
+    layout.badgeWidth = columnWidth
+    layout.badgeY = row.tileHeight - base.indicatorHeight - 2
+    layout.badgeHAlign = "center"
+    layout.catchupX = columnX + int((columnWidth - 20) / 2)
+    layout.catchupY = 4
+    left = columnX + columnWidth + 4
+    layout.textX = left
+    rightEdge = guideRailWidth(settings) - 8
+    if settings.showLogos
+        logoSide = 60
+        logoHeight = row.tileHeight - 16
+        if logoHeight > logoSide then logoHeight = logoSide
+        layout.logo = boundedChannelLogo(left, row.tileHeight, settings.channelLogoSize, logoSide, logoSide, logoSide, logoHeight)
+        layout.textX = left + layout.logo.w + 8
+    end if
+    layout.nameWidth = rightEdge - layout.textX
+    nameHeight = base.nameHeight
+    ' Two lines at about 19 px so a full channel name wraps instead of being cut off.
+    if not row.basic then nameHeight = guideScalePixels(52, row.scale)
+    if nameHeight > row.tileHeight - 8 then nameHeight = row.tileHeight - 8
+    layout.nameHeight = nameHeight
+    layout.nameY = int((row.tileHeight - nameHeight) / 2)
+    layout.nameVAlign = "center"
     return layout
 end function
 
@@ -130,7 +180,7 @@ function guideRowPoolSize() as integer
     return 11
 end function
 
-function guidePresentationGeometry(density as string, showSubtitles = true as boolean, rawScale = 100 as dynamic) as object
+function guidePresentationGeometry(density as string, showSubtitles = true as boolean, rawScale = 100 as dynamic, style = "classic" as string) as object
     scale = normalizeGuideDisplayScale(rawScale)
     if density = "basic"
         row = {basic: true, rowHeight: 64, tileHeight: 60, titleY: 3, titleHeight: 27, timeY: 32, timeHeight: 24, badgeY: 34}
@@ -140,6 +190,14 @@ function guidePresentationGeometry(density as string, showSubtitles = true as bo
         row = {basic: false, rowHeight: 96, tileHeight: 95, titleY: 14, titleHeight: 37, timeY: 55, timeHeight: 29, badgeY: 57}
         if showSubtitles
             row = {basic: false, rowHeight: 112, tileHeight: 111, titleY: 14, titleHeight: 37, timeY: 74, timeHeight: 25, badgeY: 75, withSubtitle: {titleY: 8, titleHeight: 31, subtitleY: 43, subtitleHeight: 27, timeY: 78, timeHeight: 23, badgeY: 77}}
+        end if
+        ' Broadcast: slimmer rows so the guide shows eight channels, not six or
+        ' seven. Basic density is already slim and is left as it is.
+        if style = "broadcast"
+            ' One line per cell (title, episode inline, a small NEW/LIVE flag): the
+            ' time lives in the header and the summary, not in every cell. Nine
+            ' channels fit. The subtitle setting does not apply to this layout.
+            row = {basic: false, oneLine: true, rowHeight: 72, tileHeight: 68, titleY: 14, titleHeight: 40, timeY: 50, timeHeight: 18, badgeY: 44}
         end if
         viewport = 672
     end if
@@ -401,4 +459,63 @@ end function
 function guideGridX(settings as object) as integer
     if settings.groupLayout = "sidebar" and settings.sidebarLayout <> "overlay" then return 400
     return 96
+end function
+
+' STUDIO GUIDE PALETTE. Four lifted layers derived from the app theme's own
+' background and accent, so it follows every preset (and Custom accent) and
+' never clashes: rail, cell, airing cell and a near-white focus cell with dark
+' ink. Dark appearance only; light mode keeps the app theme.
+function guideStudioActive(settings as object, lightMode as boolean) as boolean
+    if lightMode then return false
+    choice = textValue(settings.guideColors)
+    if choice = "studio" then return true
+    if choice = "theme" then return false
+    return textValue(settings.guideStyle) = "broadcast"
+end function
+
+function guideHexByte(text as string, index as integer) as integer
+    digits = "0123456789ABCDEF"
+    high = instr(1, digits, ucase(mid(text, 3 + index * 2, 1))) - 1
+    low = instr(1, digits, ucase(mid(text, 4 + index * 2, 1))) - 1
+    if high < 0 then high = 0
+    if low < 0 then low = 0
+    return high * 16 + low
+end function
+
+function guideMixColor(base as string, top as string, amount as float) as string
+    digits = "0123456789ABCDEF"
+    result = "0x"
+    for i = 0 to 2
+        a = guideHexByte(base, i)
+        b = guideHexByte(top, i)
+        v = int(a + (b - a) * amount + 0.5)
+        if v < 0 then v = 0
+        if v > 255 then v = 255
+        result += mid(digits, int(v / 16) + 1, 1) + mid(digits, (v mod 16) + 1, 1)
+    end for
+    return result + "FF"
+end function
+
+function guideStudioPalette(background as string, accent as string) as object
+    white = "0xFFFFFFFF"
+    cell = guideMixColor(background, white, 0.11)
+    return {
+        rail: guideMixColor(background, white, 0.06)
+        cell: cell
+        airing: guideMixColor(cell, accent, 0.26)
+        focus: "0xF1F5F9FF"
+        ink: "0x0B0F14FF"
+        inkSecondary: "0x3B4A5AFF"
+        text: "0xE9EEF3FF"
+        secondary: "0x9FB0C0FF"
+        time: "0x8FA1B4FF"
+    }
+end function
+
+' Width of the channel rail. Broadcast widens it (the rail carries a number column, a
+' bigger logo and a full channel name); the time grid gives up the difference, about
+' six minutes of the visible window.
+function guideRailWidth(settings as object) as integer
+    if textValue(settings.guideStyle) = "broadcast" then return 300
+    return 240
 end function

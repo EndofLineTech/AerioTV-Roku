@@ -32,12 +32,12 @@ sub refreshPresentation()
 end sub
 
 function currentGuideGeometry() as object
-    return guidePresentationGeometry(m.settings.guideDensity, m.settings.showSubtitles, m.settings.guideDisplayScale)
+    return guidePresentationGeometry(m.settings.guideDensity, m.settings.showSubtitles, m.settings.guideDisplayScale, m.settings.guideStyle)
 end function
 
 function applyHubGuideSetting(key as string, value as dynamic) as dynamic
     if not m.ready then return invalid
-    if key = "channelLogoSize" or key = "roundedGuideLogos" or key = "roundedProgramCells" or key = "guideDisplayScale"
+    if key = "channelLogoSize" or key = "roundedGuideLogos" or key = "roundedProgramCells" or key = "guideStyle" or key = "guideColors" or key = "guideDisplayScale"
         m.settings[lcase(key)] = value
         m.settings = normalizeGuideSettings(m.settings)
         refreshPresentation()

@@ -15,6 +15,13 @@ sub main()
     assertEqual(fast.is_new, true, "XMLTV new flag retained")
     assertEqual(fast.icon, "https://example.test/icon.jpg", "XMLTV icon URI retained only in volatile metadata")
     assertEqual(xmltvFastFields("<programme><title>Missing closing tag</programme>"), invalid, "malformed fragment needs native validation")
+    assertEqual(xmltvDecodedText("Plain title"), "Plain title", "text without an ampersand is returned unchanged")
+    assertEqual(xmltvDecodedText(""), "", "empty text is returned unchanged")
+    assertEqual(xmltvDecodedText("Tom & Jerry"), "Tom & Jerry", "a lone ampersand is not an entity")
+    assertEqual(xmltvDecodedText("A &amp; B &lt;i&gt; &quot;q&quot; &apos;s&apos;"), "A & B <i> " + chr(34) + "q" + chr(34) + " 's'", "named entities decoded")
+    assertEqual(xmltvDecodedText("&#65;&#x42;"), "AB", "numeric entities decoded")
+    assertEqual(xmltvDecodedText("&bogus;"), invalid, "unknown entity still needs the native validator")
+    assertEqual(xmltvDecodedText("&#1;"), invalid, "control-character entity rejected")
     allowed = guideDictionary()
     allowed["station.alpha"] = true
     parser = function(fragment as string) as object
