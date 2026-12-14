@@ -287,6 +287,7 @@ function guideOptionItems(items as object, advanced as boolean) as object
         action = textValue(item.action)
         common = action = "details" or action = "favorite" or action = "groups" or action = "search" or action = "programSearch" or action = "now" or action = "expandPlayer" or action = "stopPlayer" or action = "cancelPendingTune"
         if action = "recentHistory" or action = "watchVideo" then common = true
+        if action = "record" or action = "recordHelp" then common = true
         if common <> advanced then result.push(item)
     end for
     if not advanced then result.push({title: "More guide actions", action: "moreOptions"})

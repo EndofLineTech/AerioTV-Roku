@@ -1575,6 +1575,9 @@ function playerInfoHint() as string
     end if
     remaining = sleepTimerRemaining(m.sleepDeadline, uiNow())
     if remaining > 0 then hint += "    Sleep " + ((remaining + 59) \ 60).toStr() + "m"
+    if type(m.capabilities) = "roAssociativeArray"
+        if m.capabilities.dvr = "manage" then hint = "*  Record / Options    " + hint
+    end if
     return hint
 end function
 

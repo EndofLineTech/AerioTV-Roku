@@ -237,6 +237,7 @@ sub drawDvr()
     end if
     m.updatingList = false
     m.shelfLabel.text = "No recordings"
+    if m.query = "" then m.shelfLabel.text = "No recordings. To record, highlight a show in the Guide, press * and choose Record this program."
     if m.focusSections.count() > 0 then m.shelfLabel.text = m.focusSections[newIndex]
     nowCount = 0
     scheduledCount = 0

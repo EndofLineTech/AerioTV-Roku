@@ -211,7 +211,11 @@ function guideRemoteHint() as string
     else if guideRemoteAction("playPause") = "resumePlayer"
         hint += "    Play  Details"
     end if
-    hint += "    *  Options"
+    if m.top.dvrPermission = "manage"
+        hint = "*  Record / Options    " + hint
+    else
+        hint += "    *  Options"
+    end if
     if m.primaryNavigation.active = true then return hint + "    Back  Exit"
     if m.navigator.active then return hint + "    Back  Guide grid"
     back = effectiveGuideBackAction()
