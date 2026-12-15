@@ -1106,10 +1106,38 @@ sub openOptions(advanced = false as boolean)
         if guideProfileActionAllowed(m.userRole, item.action) then permittedItems.push(item)
     end for
     items = permittedItems
+    ' Record without tuning, for the highlighted show (on now or later).
+    if m.top.dvrPermission = "manage"
+        items.unshift({title: "How to record", action: "recordHelp"})
+        if guideRecordCell() <> invalid then items.unshift({title: "Record this program", action: "record"})
+    end if
     title = "Guide options"
     if m.groups[m.groupIndex].id = "recent" then items.unshift({title: "Manage Recently Watched", action: "recentHistory"})
     if advanced then title = "More guide actions"
     openPicker(title, guideOptionItems(items, advanced), "options")
+end sub
+
+' The highlighted cell when it can be scheduled, else invalid.
+function guideRecordCell() as dynamic
+    if m.filtered.count() = 0 then return invalid
+    cell = selectedCell()
+    if cell = invalid then return invalid
+    if not recordingScheduleEligible(m.top.dvrPermission, m.filtered[m.selected], cell.program, uiNow()) then return invalid
+    return cell
+end function
+
+sub showRecordHelp()
+    dialog = CreateObject("roSGNode", "AerioDialog")
+    dialog.title = "How to record"
+    dialog.message = "On now or later: highlight the show here, press * and choose Record this program. You don't need to open the channel." + chr(10) + "Future show: pressing OK on it also opens details with Record on server." + chr(10) + "While watching: press * and choose Record current program." + chr(10) + "Find your recordings on the DVR tab."
+    dialog.buttons = ["Close"]
+    dialog.observeField("buttonSelected", "onRecordHelpClosed")
+    dialog.observeField("wasClosed", "onDialogClosed")
+    m.top.getScene().dialog = dialog
+end sub
+
+sub onRecordHelpClosed(event as object)
+    event.getRoSGNode().close = true
 end sub
 
 sub onPickerSelected(event as object)
@@ -1161,6 +1189,13 @@ sub onPickerSelected(event as object)
             return
         else if action = "details"
             showDetails()
+            return
+        else if action = "record"
+            cell = guideRecordCell()
+            if cell <> invalid then m.top.recordRequest = userViewEvent({channel: m.filtered[m.selected], program: cell.program, scope: m.cacheScope}, m.userSessionId)
+            return
+        else if action = "recordHelp"
+            showRecordHelp()
             return
         else if action = "recentHistory"
             uuid = ""
