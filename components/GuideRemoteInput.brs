@@ -52,6 +52,8 @@ function effectiveGuideBackAction() as string
     action = guideRemoteAction("backShort")
     if action = "backLadder"
         if m.top.miniActive then return "stopPlayer"
+        ' A long lineup is a long way up by paging, so Back climbs to the first channel before the top menu.
+        if m.selected > 0 and m.filtered.count() > 0 then return "jumpToTop"
         return "topMenu"
     end if
     if action = "resumePlayer" and not m.top.miniActive then return "none"

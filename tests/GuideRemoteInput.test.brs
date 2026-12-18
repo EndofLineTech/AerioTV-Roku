@@ -105,7 +105,10 @@ sub main()
     check(instr(1, hint, "OK  Details") > 0 and instr(1, hint, "Hold Left  None") > 0, "custom guide hints")
     check(instr(1, hint, "Play  None") > 0 and instr(1, hint, "Back  Stop playback") > 0, "mini Back advertises stop instead of duplicating Play")
     m.top.miniActive = false
-    check(instr(1, guideRemoteHint(), "Back  Top menu") > 0, "guide Back advertises top-level navigation")
+    check(instr(1, guideRemoteHint(), "Back  Top") > 0 and instr(1, guideRemoteHint(), "Back  Top menu") = 0, "guide Back below the first channel advertises the jump to the top")
+    m.selected = 0
+    check(instr(1, guideRemoteHint(), "Back  Top menu") > 0, "guide Back on the first channel advertises top-level navigation")
+    m.selected = 10
     for each action in remoteActionChoices("guide", "backShort")
         setupGuide()
         m.anchor = 18000
@@ -136,7 +139,9 @@ sub main()
     setupGuide()
     m.top.miniActive = false
     executeGuideBack()
-    check(m.observed = "topMenu", "default Back with playback stopped focuses top navigation")
+    check(m.selected = 0 and m.observed = "", "default Back below the first channel jumps to the first channel")
+    executeGuideBack()
+    check(m.observed = "topMenu", "default Back on the first channel focuses top navigation")
     m.filtered = []
     m.observed = ""
     m.top.remotePreferences.remoteMap = setRemoteAction(defaultRemoteMap(), "guide", "backShort", "play")

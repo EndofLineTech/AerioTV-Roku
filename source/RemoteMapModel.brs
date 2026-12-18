@@ -103,7 +103,7 @@ function remoteMapText(value as dynamic) as string
 end function
 
 function remoteActionText(action as string) as string
-    backLabels = {backLadder: "Default (stop playback / top menu)", play: "Watch selected channel live", openGroupSidebar: "Open groups", timelineBack: "Go back 2½ hours", timelineForward: "Go forward 2½ hours"}
+    backLabels = {backLadder: "Default (stop playback / first channel / top menu)", play: "Watch selected channel live", openGroupSidebar: "Open groups", timelineBack: "Go back 2½ hours", timelineForward: "Go forward 2½ hours"}
     if backLabels.doesExist(action) then return backLabels[action]
     labels = {toggleInfo: "Show/hide player info", openOptions: "Open options", channelUp: "Channel up", channelDown: "Channel down", recentChannels: "Recently watched", channelList: "Channel list", lastChannel: "Previous channel", minimizeToGuide: "Return to TV Guide", rewindHistory: "Rewind history", playPause: "Play/Pause", activateSelection: "Play selected channel", programDetails: "Program details", navigate: "Move focus", jumpToNow: "Jump to Now", jumpToTop: "Jump to top channel", openGroups: "Open groups", pageUp: "Page channels up", pageDown: "Page channels down", resumePlayer: "Fullscreen if playing / details otherwise", openSearch: "Search TV and movies", jumpToDay: "Jump to date and time", none: "Do nothing"}
     if labels.doesExist(action) then return labels[action]
