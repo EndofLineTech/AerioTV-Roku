@@ -50,7 +50,7 @@ sub main()
     assertEqual(uiColorForPalette("0x0A1628FF", palette, false), "0x111111FF", "background uses theme")
     assertEqual(uiColorForPalette("0x0A1628FF", palette, true), palette.ink, "dark focus ink is not light-mode background")
     assertEqual(uiColorForPalette("0xFF4757FF", palette, false), "0xFF4757FF", "EPG semantic red is not recolored")
-    for each preset in ["aerio", "midnight", "sunset", "forest", "lavender", "monochrome", "light"]
+    for each preset in ["aerio", "midnight", "sunset", "forest", "lavender", "monochrome", "light", "primetime"]
         for each mode in ["dark", "light"]
             themed = uiResolvedPalette({themePreset: preset, appearanceMode: mode})
             if uiContrastRatio(themed.text, themed.background) < 4.5 then stop

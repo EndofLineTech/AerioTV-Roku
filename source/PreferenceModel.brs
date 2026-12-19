@@ -99,7 +99,7 @@ function normalizeDevicePreferences(raw as dynamic) as object
         end for
     end for
     preset = "aerio"
-    for each choice in ["aerio", "midnight", "sunset", "forest", "lavender", "monochrome", "light"]
+    for each choice in ["aerio", "midnight", "sunset", "forest", "lavender", "monochrome", "light", "primetime"]
         if result.themePreset = choice then preset = choice
     end for
     result.themePreset = preset

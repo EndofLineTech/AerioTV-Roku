@@ -28,7 +28,7 @@ sub testGuideCellScaleRedraw()
         return {width: len(m.text) * m.font.size * 0.6}
     end function}
     badge = {root: {}, surface: {}, label: {font: {size: 16}}}
-    tile = {root: {}, border: {}, fill: {}, title: {font: {size: 25}}, subtitle: {font: {size: 21}}, time: label, badges: [badge], corners: []}
+    tile = {root: {}, border: {}, fill: {}, elapsed: {}, title: {font: {size: 25}}, subtitle: {font: {size: 21}}, time: label, badges: [badge], corners: []}
     row = {uuid: "fixture", tiles: [tile]}
     program = {id: "1", startsAt: 43200, endsAt: 86400, title: "Test airing", subtitle: "Episode subtitle", is_live: true}
     cell = {startsAt: 43200, endsAt: 43200 + 1320, program: program}
