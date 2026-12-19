@@ -1032,6 +1032,15 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                 end if
             end if
             tile.time.visible = showTime
+            ' Broadcast: programs that have already ended draw their text dimmer; the
+            ' focused cell keeps full ink.
+            ink = 1.0
+            if broadcast and cell.program <> invalid and not focused
+                if cell.program.endsAt <= nowSeconds then ink = 0.58
+            end if
+            tile.title.opacity = ink
+            tile.time.opacity = ink
+            if tile.subtitle <> invalid then tile.subtitle.opacity = ink
         end if
     end for
 end sub
