@@ -197,7 +197,7 @@ sub buildCanvas()
         catchup.height = 20
         catchup.loadDisplayMode = "scaleToFit"
         catchup.visible = false
-        m.rows.push({root: root, background: background, number: number, badge: badge, catchup: catchup, logo: logo, logoBounds: invalid, logoCorners: [], name: name, tiles: []})
+        m.rows.push({root: root, background: background, number: number, badge: badge, catchup: catchup, logo: logo, logoBounds: invalid, logoCorners: [], railCorners: [], name: name, tiles: []})
     end for
     m.nowLine = uiRect(m.canvas, 336, 300, 2, 678, "0x1AC4D8AA")
     m.nowDot = uiSurface(m.canvas, 331, 294, 12, 12, 6, "0x1AC4D8FF")
@@ -557,7 +557,13 @@ sub drawGuide()
         if row.root.visible
             row.background.height = geometry.tileHeight
             row.background.width = railW - 1
-            if m.settings.guideStyle = "broadcast" then row.background.width = railW - 4
+            railBounds = invalid
+            if m.settings.guideStyle = "broadcast"
+                row.background.width = railW - 4
+                ' The rail cell is rounded like the program tiles beside it.
+                railBounds = {x: 0, y: 0, w: row.background.width, h: geometry.tileHeight, radius: guideBroadcastCornerRadius()}
+            end if
+            uiLayoutCutoutCorners(row.root, row.railCorners, railBounds, "0x0A1628FF")
             studio = guideStudioCurrent()
             if studio <> invalid
                 if row.studioRail <> studio.rail
