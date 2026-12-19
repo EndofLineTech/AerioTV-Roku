@@ -113,6 +113,9 @@ suites.push('PlayerControls');
 suites.push('MemoryCleanup');
 suites.push('RadioPresentation');
 suites.push('GuideRecordingMarks');
+suites.push('DeviceRecommendations');
+suites.push('SettingsSearch');
+suites.push('SettingsHubTools');
 const requested = process.argv.slice(2);
 for (const name of requested) {
   if (!suites.includes(name)) throw new Error(`Unknown suite: ${name}`);
@@ -260,9 +263,11 @@ for (const name of requested.length ? requested : suites) {
     ...(['RecordingSeekModel', 'OnDemandPlayer'].includes(suite) ? ['source/RecordingSeekModel.brs'] : []),
     'source/DiagnosticModel.brs',
     'source/NavigationModel.brs', 'source/DescriptionModel.brs',
-    ...(['SettingsModel', 'SettingsRail', 'SettingsHubInput'].includes(suite) ? ['source/SettingsModel.brs'] : []),
-    ...(['SettingsRail', 'SettingsHubInput'].includes(suite) ? ['components/SettingsRail.brs'] : []),
-    ...(suite === 'SettingsHubInput' ? ['components/SettingsHub.brs'] : []),
+    ...(['SettingsModel', 'SettingsRail', 'SettingsHubInput', 'SettingsSearch', 'DeviceRecommendations', 'SettingsHubTools'].includes(suite) ? ['source/SettingsModel.brs'] : []),
+    ...(['SettingsSearch', 'SettingsHubInput', 'SettingsHubTools'].includes(suite) ? ['source/SettingsSearch.brs'] : []),
+    ...(['DeviceRecommendations', 'SettingsHubInput', 'SettingsHubTools'].includes(suite) ? ['source/DeviceRecommendations.brs', 'source/DeviceProfile.brs'] : []),
+    ...(['SettingsRail', 'SettingsHubInput', 'SettingsHubTools'].includes(suite) ? ['components/SettingsRail.brs'] : []),
+    ...(['SettingsHubInput', 'SettingsHubTools'].includes(suite) ? ['components/SettingsHub.brs'] : []),
     ...(suite === 'SettingsModel' ? ['components/SettingsNavigation.brs'] : []),
     ...(['TmdbModel', 'TmdbTask', 'VodDescriptionInput'].includes(suite) ? ['source/TmdbModel.brs'] : []),
     ...(suite === 'TmdbTask' ? ['components/TmdbTask.brs'] : []),

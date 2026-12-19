@@ -23,10 +23,22 @@ end function
 
 function settingsHubPageAllowed(model as dynamic, page as string) as boolean
     if not settingsHubRestricted(model) then return true
-    for each allowed in ["", "live", "player", "appearance", "about", "whatsNew", "licenses", "manage-profiles"]
+    for each allowed in ["", "search", "live", "player", "appearance", "about", "whatsNew", "licenses", "manage-profiles"]
         if page = allowed then return true
     end for
     return false
+end function
+
+' Settings rail: Search Settings first, then the root categories, with
+' Recommended Settings after General (the device-local group) when the root
+' offers General. Restricted roots keep their gating and gain only Search.
+function settingsRailEntries(model as dynamic) as object
+    entries = [{title: "Search Settings", page: "search"}]
+    for each entry in settingsHubEntries("", model)
+        entries.push(entry)
+        if entry.page = "general" then entries.push({title: "Recommended Settings", page: "recommended", subtitle: "Tuned for this TV"})
+    end for
+    return entries
 end function
 
 function settingsHubActionAllowed(model as dynamic, action as dynamic) as boolean
