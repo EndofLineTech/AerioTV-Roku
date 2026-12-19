@@ -519,3 +519,9 @@ function guideRailWidth(settings as object) as integer
     if textValue(settings.guideStyle) = "broadcast" then return 300
     return 240
 end function
+
+' Broadcast guide style: one corner radius for program tiles and rail cells,
+' about three times the 4 px gutter so the gaps read clean where tiles meet.
+function guideBroadcastCornerRadius() as integer
+    return 12
+end function

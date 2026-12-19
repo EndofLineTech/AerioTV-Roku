@@ -557,6 +557,7 @@ sub drawGuide()
         if row.root.visible
             row.background.height = geometry.tileHeight
             row.background.width = railW - 1
+            if m.settings.guideStyle = "broadcast" then row.background.width = railW - 4
             studio = guideStudioCurrent()
             if studio <> invalid
                 if row.studioRail <> studio.rail
@@ -747,7 +748,10 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
     railW = guideRailWidth(m.settings)
     oneLine = geometry.doesExist("oneLine")
     gap = 1
-    if broadcast then gap = 3
+    ' Broadcast: a 4 px gutter between tiles (and rows: rowHeight - tileHeight),
+    ' with the fill covering the whole tile, so the gutter stays even and narrow
+    ' against the corner radius.
+    if broadcast then gap = 4
     nowSeconds = uiNow()
     studio = guideStudioCurrent()
     while row.tiles.count() < cells.count()
@@ -794,7 +798,7 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             badgeY = geometry.badgeY
             focused = selected and cell.startsAt <= m.anchor and cell.endsAt > m.anchor and not m.primaryNavigation.active and not m.navigator.active and m.picker = invalid and not m.details.active and not m.searchView.active
             inset = 2
-            if broadcast then inset = 3
+            if broadcast then inset = 0
             if focused and not (broadcast and studio <> invalid) then inset = 4
             tile.fill.translation = [inset, inset]
             fillWidth = width - inset * 2
@@ -845,12 +849,9 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             end if
             cornerBounds = invalid
             if broadcast
-                ' The cut-outs must sit on the VISIBLE cell: the fill is inset inside
-                ' the tile, and corners cut at the tile's outer edge left the fill's
-                ' corners square. A focus ring (theme colors only) is the one case
-                ' that still rounds the full tile.
-                cornerBounds = {x: inset, y: inset, w: width - inset * 2, h: geometry.tileHeight - inset * 2, radius: 10}
-                if focused and studio = invalid then cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight, radius: 14}
+                ' The fill covers the whole tile; a focus ring (theme colors only)
+                ' insets the fill, and the cut-outs still round the full tile.
+                cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight, radius: guideBroadcastCornerRadius()}
             else if m.settings.roundedProgramCells
                 cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight}
             end if
