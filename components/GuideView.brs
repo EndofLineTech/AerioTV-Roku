@@ -764,11 +764,14 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
         root = row.root.createChild("Group")
         border = uiRect(root, 0, 0, 100, 95, "0x17344AFF")
         fill = uiRect(root, 2, 2, 96, 91, "0x0D1E35FF")
+        ' Broadcast: shades the part of the airing program that has already aired.
+        elapsed = uiRect(root, 0, 0, 1, 1, "0x00000038")
+        elapsed.visible = false
         title = uiLabel(root, "", 14, 14, 70, 37, 25)
         title.maxLines = 1
         time = uiLabel(root, "", 14, 55, 70, 29, 20, "0x9EB5C9FF")
         time.vertAlign = "center"
-        row.tiles.push({root: root, border: border, fill: fill, title: title, subtitle: invalid, time: time, badges: [], corners: [], inkMode: ""})
+        row.tiles.push({root: root, border: border, fill: fill, elapsed: elapsed, title: title, subtitle: invalid, time: time, badges: [], corners: [], inkMode: ""})
     end while
     for i = 0 to row.tiles.count() - 1
         tile = row.tiles[i]
@@ -835,6 +838,16 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
                 if studio <> invalid then uiSetColor(tile.fill, studio.focus)
             end if
             if focused and broadcast and studio <> invalid then uiSetColor(tile.fill, studio.focus)
+            ' Broadcast: a light shade from the cell's left edge to the now line on
+            ' the airing program. The focused cell stays clear so its text reads.
+            elapsedWidth = 0
+            if broadcast and airing and not focused then elapsedWidth = int((nowSeconds - cell.startsAt) / 6)
+            if elapsedWidth > width then elapsedWidth = width
+            tile.elapsed.visible = elapsedWidth >= 1
+            if tile.elapsed.visible
+                tile.elapsed.width = elapsedWidth
+                tile.elapsed.height = geometry.tileHeight
+            end if
             inkMode = ""
             if studio <> invalid
                 inkMode = "light"
