@@ -540,6 +540,7 @@ sub drawGuide()
     m.nowLine.height = m.rowCount * geometry.rowHeight
     for i = 0 to m.ticks.count() - 1
         m.ticks[i].text = uiTime(m.viewStart + i * 1800)
+        styleGuideTick(m.ticks[i], m.viewStart + i * 1800)
         tickX = timeX + 10 + i * 300
         m.ticks[i].translation = [tickX, 270]
         m.ticks[i].visible = not (overlayOpen and tickX < 400)
@@ -1943,3 +1944,39 @@ end function
 function guideLogosRounded() as boolean
     return m.settings.roundedGuideLogos = true or m.settings.guideStyle = "broadcast"
 end function
+
+' Broadcast: the time ruler reads in hour blocks. Hour labels are bold and
+' bright, half-hour labels smaller and in the secondary color. Classic keeps one
+' style for every label. Fonts change only when a label's kind changes.
+sub styleGuideTick(label as object, epoch as integer)
+    kind = "classic"
+    if m.settings.guideStyle = "broadcast"
+        date = CreateObject("roDateTime")
+        date.fromSeconds(epoch)
+        date.toLocalTime()
+        if date.getMinutes() = 0 then kind = "hour" else kind = "half"
+    end if
+    if not label.hasField("tickKind")
+        ' uiLabel built every tick in the Classic style.
+        label.addField("tickKind", "string", false)
+        label.tickKind = "classic"
+    end if
+    if label.tickKind = kind then return
+    label.tickKind = kind
+    if kind = "hour"
+        label.font = "font:MediumBoldSystemFont"
+        uiSetFont(label, 22)
+        uiSetColor(label, "0xE8F3FAFF")
+        label.vertAlign = "bottom"
+    else if kind = "half"
+        label.font = "font:MediumSystemFont"
+        uiSetFont(label, 18, "font", true)
+        uiSetColor(label, "0x9EB5C9FF")
+        label.vertAlign = "bottom"
+    else
+        label.font = "font:MediumSystemFont"
+        uiSetFont(label, 22, "font", true)
+        uiSetColor(label, "0x9EB5C9FF")
+        label.vertAlign = "top"
+    end if
+end sub
