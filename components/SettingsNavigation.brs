@@ -129,6 +129,10 @@ sub onSettingsHubSelection(event as object)
         refreshSettingsHub()
         return
     end if
+    if item.action = "applyRecommendations"
+        m.settingsHub.callFunc("recommendationsApplied", applyRecommendedSettings(item.changes))
+        return
+    end if
     if item.action = "setRemoteAction"
         persistRemoteMap(setRemoteAction(m.devicePreferences.remoteMap, item.context, item.slot, item.value))
         refreshSettingsHub()
@@ -215,4 +219,52 @@ function persistRemoteMap(map as object) as boolean
     ' including the restored map after a failed write.
     applyDevicePreferences()
     return saved
+end function
+
+' Recommended Settings: device-scope values only, each re-admitted against the
+' current Settings model, saved in one write. Returns the applied count, or 0
+' when nothing was valid or the write failed (preferences are restored).
+function applyRecommendedSettings(changes as dynamic) as integer
+    if type(changes) <> "roArray" then return 0
+    admissionModel = m.settingsHub.model
+    if type(admissionModel) <> "roAssociativeArray" then return 0
+    admissionModel = setCanonicalPreference(admissionModel, "userRole", currentUserSettingsRole())
+    before = copyJson(m.devicePreferences)
+    beforeStore = copyJson(m.preferenceStore)
+    candidate = m.devicePreferences
+    applied = 0
+    clockChanged = false
+    for each change in changes
+        if type(change) = "roAssociativeArray"
+            key = change.key
+            if (type(key) = "String" or type(key) = "roString") and deviceRecommendationKeyAllowed(key)
+                if settingsHubChangeAllowed(admissionModel, "device", key, change.value)
+                    candidate = setCanonicalPreference(candidate, key, change.value)
+                    applied++
+                    if key = "clockFormat" then clockChanged = true
+                end if
+            end if
+        end if
+    end for
+    if applied = 0 then return 0
+    m.devicePreferences = normalizeDevicePreferences(candidate)
+    if not persistPreferences()
+        m.devicePreferences = before
+        m.preferenceStore = beforeStore
+        applyDevicePreferences()
+        refreshSettingsHub()
+        return 0
+    end if
+    applyDevicePreferences()
+    if clockChanged then applyClockFormat()
+    refreshSettingsHub()
+    return applied
+end function
+
+' Only the device-local settings the recommender can suggest.
+function deviceRecommendationKeyAllowed(key as string) as boolean
+    for each allowed in ["audioMode", "networkTimeoutSeconds", "liveStartupRetries", "audioGuide", "clockFormat"]
+        if key = allowed then return true
+    end for
+    return false
 end function
