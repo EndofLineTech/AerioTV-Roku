@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- A genre pill under the Library header: the picked one lit, the focused one light. -->
+<component name="MediaPill" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="showPill" />
+    <field id="focusPercent" type="float" onChange="showPill" />
+    <field id="rowListHasFocus" type="boolean" onChange="showPill" />
+    <field id="width" type="float" />
+    <field id="height" type="float" />
+  </interface>
+  <script type="text/brightscript" uri="MediaPill.brs" />
+  <children>
+    <AerioSurface id="ring" width="220" height="48" radius="24" color="0x00000000" />
+    <AerioSurface id="fill" translation="[3,3]" width="214" height="42" radius="21" color="0x14283FFF" />
+    <Label id="label" translation="[14,0]" width="192" height="48" horizAlign="center" vertAlign="center" color="0xE8F3FAFF">
+      <Font role="font" uri="font:SystemFontFile" size="20" />
+    </Label>
+  </children>
+</component>

@@ -1,0 +1,32 @@
+[
+ {
+  "stream_id": 9001,
+  "name": "Northern Static",
+  "year": "2023",
+  "tmdb": "900102",
+  "stream_icon": "https://xt.example.test/1.png"
+ },
+ {
+  "stream_id": 9002,
+  "name": "Amélie (2001)",
+  "tmdb": "0",
+  "cover": "https://xt.example.test/2.png"
+ },
+ {
+  "stream_id": 9003,
+  "name": "Gingerbread Street",
+  "releaseDate": "2023-11-01"
+ },
+ {
+  "stream_id": 9001,
+  "name": "Northern Static duplicate"
+ },
+ {
+  "stream_id": 9004,
+  "name": "EN - A Christmas Carol (1984)",
+  "stream_icon": "https://xt.example.test/4.png"
+ },
+ {
+  "name": "No Id"
+ }
+]

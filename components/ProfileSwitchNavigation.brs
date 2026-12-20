@@ -291,6 +291,7 @@ sub adoptCompletedUserProfileState(context as object, saved as object, verified 
     m.baseUrl = context.connection.url
     m.serverAccountId = verified.accountId
     m.accountIdentity = saved.scope.preferenceIdentity
+    adoptProfileSignIn()
     m.authMode = "key"
     m.hlsAvailable = verified.hlsAvailable = true
     m.global.authHeaderMode = dispatcharrHeaderMode(textValue(verified.authModeUsed))

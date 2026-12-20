@@ -1,0 +1,35 @@
+{
+ "MediaContainer": {
+  "Metadata": [
+   {
+    "ratingKey": "201",
+    "type": "show",
+    "title": "Prairie Doctors",
+    "year": 2019,
+    "summary": "A made-up show.",
+    "thumb": "/library/metadata/201/thumb/1",
+    "childCount": 3,
+    "leafCount": 18,
+    "Guid": [
+     {
+      "id": "tmdb://900201"
+     }
+    ],
+    "addedAt": 1794144000
+   },
+   {
+    "ratingKey": "203",
+    "type": "show",
+    "title": "Kitchen Rescue",
+    "year": 2021,
+    "thumb": "/library/metadata/203/thumb/1",
+    "guid": [
+     {
+      "id": "tmdb://900203"
+     }
+    ],
+    "addedAt": 1797427200
+   }
+  ]
+ }
+}

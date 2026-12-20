@@ -1,0 +1,72 @@
+{
+ "id": 900202,
+ "mediaType": "tv",
+ "posterPath": "/poster-900202.png",
+ "overview": "Rink Rats is made-up.",
+ "voteAverage": 7.25,
+ "popularity": 50,
+ "name": "Rink Rats",
+ "firstAirDate": "2022-01-01",
+ "episodeRunTime": [
+  44
+ ],
+ "numberOfSeasons": 3,
+ "numberOfEpisodes": 30,
+ "createdBy": [
+  {
+   "name": "Cree Ator"
+  }
+ ],
+ "seasons": [
+  {
+   "seasonNumber": 0
+  },
+  {
+   "seasonNumber": 1
+  },
+  {
+   "seasonNumber": 2
+  },
+  {
+   "seasonNumber": 3
+  }
+ ],
+ "nextEpisodeToAir": {
+  "airDate": "2026-12-25",
+  "seasonNumber": 3,
+  "episodeNumber": 3
+ },
+ "mediaInfo": {
+  "tmdbId": 900202,
+  "status": 4,
+  "ratingKey": "202",
+  "seasons": [
+   {
+    "seasonNumber": 1,
+    "status": 5
+   },
+   {
+    "seasonNumber": 2,
+    "status": 2
+   }
+  ],
+  "requests": [
+   {
+    "status": 3,
+    "seasons": [
+     {
+      "seasonNumber": 3
+     }
+    ]
+   },
+   {
+    "status": 2,
+    "seasons": [
+     {
+      "seasonNumber": 2
+     }
+    ]
+   }
+  ]
+ }
+}

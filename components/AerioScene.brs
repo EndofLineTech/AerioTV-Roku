@@ -82,6 +82,7 @@ sub init()
     m.phoneRecoveryRequired = false
     m.vod = m.top.findNode("vodLibrary")
     m.vod.observeField("playRequested", "onVodPlay")
+    m.vod.observeField("detailOpened", "onVodDetailOpened")
     m.vod.observeField("stateChange", "onVodStateChange")
     m.vod.observeField("bookmark", "onVodBookmark")
     m.vod.observeField("exitRequested", "closeVodLibrary")
@@ -102,6 +103,7 @@ sub init()
     m.dvr.observeField("deleted", "onDvrDeleted")
     m.settingsHub = m.top.findNode("settingsHub")
     m.settingsHub.observeField("selection", "onSettingsHubSelection")
+    m.top.findNode("mediaReady").observeField("due", "onMediaReadyDue")
     m.settingsHub.observeField("closed", "onSettingsHubBack")
     m.video = m.top.findNode("video")
     m.playerOkDown = false
@@ -994,6 +996,7 @@ sub completeConnection(result as dynamic)
     applyVerifiedHeaderMode(textValue(result.authModeUsed))
     print "[profile-connected] selected="; connection.profileId; " task="; textValue(result.profileId); " channels="; result.channels.count()
     m.accountIdentity = connectionPreferenceIdentity(connection, result.accountId)
+    adoptProfileSignIn()
     recordDiagnostic("connect", 0, "Authorized lineup ready", m.connectionElapsed.totalMilliseconds())
     m.global.cacheEpoch = CreateObject("roDeviceInfo").getRandomUUID()
     ' ensureConnectedUserProfile already reconciled the proven legacy owner in
@@ -3050,6 +3053,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         end if
     end if
     if m.page = "phoneSetup" then return true
+    if m.page = "media" then return true
     if m.page = "welcome"
         if press and (key = "left" or key = "right" or key = "up" or key = "down")
             m.setupIndex = 1 - m.setupIndex

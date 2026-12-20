@@ -1,7 +1,51 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// The media server (Plex and request server) suites: each loads only what it tests, the shared
+// checks, and fakes for the device-only seams (registry, network, files, nodes).
+const mediaModel = ['source/MediaServerModel.brs', 'source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'];
+const mediaSupport = ['source/DispatcharrModel.brs', 'tests/support/MediaServerTestSupport.brs', 'tests/support/MediaServerFakeRegistry.brs'];
+const mediaTask = ['source/TaskSupport.brs', 'source/DispatcharrSyncKey.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaXtreamIndex.brs', 'components/MediaServerArtFetch.brs', 'components/MediaPlaylistBatch.brs', 'tests/support/MediaServerFakeHttp.brs'];
+const mediaNavigation = ['source/TaskSupport.brs', 'components/VodDeepLinkNavigation.brs', 'components/MediaServerNavigation.brs', 'components/MediaServerSetupNavigation.brs', 'tests/support/MediaServerFakeNodes.brs'];
+const mediaSuites = {
+  MediaServerPrimitives: [],
+  MediaServerParsers: [],
+  MediaServerSharedCases: [],
+  MediaServerStore: [],
+  MediaServerWatch: [],
+  MediaServerCatalog: [],
+  MediaServerTask: mediaTask,
+  MediaServerTaskBrowse: mediaTask,
+  MediaServerNavigation: mediaNavigation,
+  MediaServerSetupNavigation: mediaNavigation,
+};
+
+// tests/fixtures/media-server/*.json as one BrightScript function, so the JSON stays the only source:
+// msFixtureText("sync-cases") returns that file's JSON text.
+let mediaFixtureFile;
+function mediaFixtures() {
+  if (mediaFixtureFile) return mediaFixtureFile;
+  const folder = 'tests/fixtures/media-server';
+  const lines = ['function msFixtureText(name as string) as string'];
+  for (const file of readdirSync(folder).filter((name) => name.endsWith('.json')).sort()) {
+    const text = JSON.stringify(JSON.parse(readFileSync(join(folder, file), 'utf8')));
+    lines.push(`    if name = "${file.slice(0, -5)}" then return "${text.replaceAll('"', '""')}"`);
+  }
+  lines.push('    print "Unknown fixture: "; name', '    stop', '    return ""', 'end function', '');
+  mediaFixtureFile = join(mkdtempSync(join(tmpdir(), 'aeriotv-media-')), 'MediaServerFixtures.brs');
+  writeFileSync(mediaFixtureFile, lines.join('\n'));
+  return mediaFixtureFile;
+}
+
+function mediaArgs(suite) {
+  return ['node_modules/brs/bin/cli.js', '--root', 'tests/unit-root', ...mediaSupport, ...mediaModel, ...mediaSuites[suite], mediaFixtures(), `tests/${suite}.test.brs`];
+}
 
 const suites = ['DispatcharrModel', 'GuideModel', 'XmltvModel', 'M3uModel', 'XtreamModel', 'XtreamVodModel', 'XtreamArchiveModel', 'XtreamTask', 'XtreamVodTask', 'SceneUi', 'AerioSurface', 'RemoteHints', 'TaskSupport', 'PlaybackModel', 'NowNextModel', 'PreferenceModel', 'ConnectionStore', 'ConnectionNavigation', 'ConnectionAuthTask', 'CapabilityModel', 'ProgramSearchModel', 'GuideUnifiedSearch', 'PlayerLifecycle', 'VideoGeometry', 'StreamSourceTask', 'GuideSettingsModel', 'ReminderModel', 'GuideMenu', 'LogoCache', 'VideoInput', 'GuideInput', 'GroupInput', 'PlayerOkHold', 'PlayerRemoteInput', 'GuideRemoteInput', 'StartupRecovery', 'AacStartup', 'CapabilityTask', 'PlayerOptionsInput', 'MetadataCacheModel', 'HttpPolicy', 'DvrRecordingModel', 'DvrPresentationModel', 'DvrNavigation', 'DvrView', 'GuideTaskCache', 'GuideMappingFallback', 'MappingTask', 'MappingDetailModel', 'LiveRecovery', 'PlaybackFailure', 'MediaSessionModel', 'VodModel', 'VodState', 'VodSeriesTarget', 'VodSeriesTask', 'CatchupModel', 'DiagnosticModel', 'OnDemandPlayer', 'RecordingSeekModel', 'ArchiveController', 'VodSeriesLoader', 'NavigationModel', 'DescriptionModel', 'VodDescriptionInput', 'SettingsModel', 'PlayerInfoClock', 'TmdbModel', 'TmdbTask', 'VodShelfTask', 'RemoteMapModel', 'SettingsRail', 'SettingsHubInput'];
 suites.unshift('LaunchModel');
+suites.unshift('MediaServerModel');
 suites.unshift('VodDeepLinkNavigation');
 suites.unshift('PhoneSetupModel');
 suites.unshift('PhoneSetupEntropy');
@@ -113,13 +157,15 @@ suites.push('PlayerControls');
 suites.push('MemoryCleanup');
 suites.push('RadioPresentation');
 suites.push('GuideRecordingMarks');
-const requested = process.argv.slice(2);
+suites.push(...Object.keys(mediaSuites));
+// --media runs the media server suites only, with the existing model suite first.
+const requested = process.argv.slice(2).flatMap((name) => (name === '--media' ? ['MediaServerModel', ...Object.keys(mediaSuites)] : [name]));
 for (const name of requested) {
   if (!suites.includes(name)) throw new Error(`Unknown suite: ${name}`);
 }
 for (const name of requested.length ? requested : suites) {
   const suite = name === 'ColdLivePlayback' ? 'PlayerLifecycle' : name;
-  const result = spawnSync(process.execPath, [
+  const args = mediaSuites[suite] ? mediaArgs(suite) : [
     'node_modules/brs/bin/cli.js', '--root', 'tests/unit-root',
     'source/DispatcharrModel.brs', 'source/GuideModel.brs', 'source/GuideRecordingMarks.brs', ...(suite === 'MemoryCleanup' ? [] : ['source/SceneUi.brs']), 'source/TaskSupport.brs',
     'components/VodDeepLinkNavigation.brs', 'components/ColdPlayback.brs',
@@ -320,9 +366,17 @@ for (const name of requested.length ? requested : suites) {
     ...(suite === 'XtreamGuideOverride' ? ['components/ConnectionNavigation.brs', 'components/GuideCache.brs', 'source/ConnectionStoreModel.brs', 'source/XtreamModel.brs', 'source/XtreamArchiveModel.brs'] : []),
     ...(suite === 'MappingTask' ? ['components/MappingTask.brs'] : []),
     ...(suite === 'MappingDetailModel' ? ['components/MappingDetailFetch.brs'] : []),
+    ...(suite === 'MediaServerModel' ? ['source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerModel.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'] : []),
     `tests/${suite}.test.brs`,
     ...(suite === 'PlayerLifecycle' ? [`tests/entries/${name}.brs`] : []),
-  ], { encoding: 'utf8' });
+  ];
+  // Screens that switch profiles call into the media server file, which most suites do not load.
+  if (args.some((file) => /(AerioScene|ConnectionNavigation|ProfileSwitchNavigation)\.brs$/.test(file) && file.startsWith('components/'))
+      && !args.includes('components/MediaServerNavigation.brs')) args.push('tests/support/AdoptProfileSignIn.brs');
+  // Playback reports playlist progress to Plex through the media server file.
+  if (args.includes('components/MediaNavigation.brs') && !args.includes('components/MediaServerNavigation.brs')) args.push('tests/support/PlaylistPlexProgress.brs');
+  if (args.includes('components/PhoneSetupOnboardingNavigation.brs') && !args.includes('components/MediaServerSetupNavigation.brs')) args.push('tests/support/OfferMediaServerSetup.brs');
+  const result = spawnSync(process.execPath, args, { encoding: 'utf8' });
   process.stdout.write(result.stdout ?? '');
   process.stderr.write(result.stderr ?? '');
   if (result.error) throw result.error;

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="MediaServerTask" extends="Task">
+  <interface>
+    <field id="request" type="assocarray" />
+    <field id="playlist" type="assocarray" />
+    <field id="cancelRequested" type="boolean" />
+    <field id="result" type="assocarray" alwaysNotify="true" />
+    <field id="partial" type="assocarray" alwaysNotify="true" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/source/DispatcharrModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/PlaybackModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/CapabilityModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaSessionModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/DispatcharrHttp.brs" />
+  <script type="text/brightscript" uri="pkg:/source/HttpPolicy.brs" />
+  <script type="text/brightscript" uri="pkg:/source/HttpTransport.brs" />
+  <script type="text/brightscript" uri="pkg:/source/RequestGateClient.brs" />
+  <script type="text/brightscript" uri="pkg:/source/RequestGateModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerStore.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerRegistry.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerRules.brs" />
+  <script type="text/brightscript" uri="pkg:/source/ProfilePlex.brs" />
+  <script type="text/brightscript" uri="pkg:/source/DispatcharrSyncKey.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerLists.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerLibrary.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerWatch.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerTitle.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerArt.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerProbe.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerSetup.brs" />
+  <script type="text/brightscript" uri="pkg:/source/XtreamModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/VodModel.brs" />
+  <script type="text/brightscript" uri="MediaXtreamIndex.brs" />
+  <script type="text/brightscript" uri="MediaServerArtFetch.brs" />
+  <script type="text/brightscript" uri="MediaPlaylistBatch.brs" />
+  <script type="text/brightscript" uri="MediaServerHttp.brs" />
+  <script type="text/brightscript" uri="MediaServerTask.brs" />
+</component>

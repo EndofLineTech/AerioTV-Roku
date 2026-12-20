@@ -9,6 +9,8 @@
     <field id="exitRequested" type="boolean" alwaysNotify="true" />
     <field id="authRejected" type="boolean" alwaysNotify="true" />
     <field id="savedState" type="array" />
+    <field id="detailOpened" type="assocarray" alwaysNotify="true" />
+    <field id="serverMark" type="assocarray" alwaysNotify="true" onChange="onServerMark" />
     <field id="history" type="array" onChange="refreshVodHistory" />
     <field id="permissions" type="assocarray" onChange="updateLibraryTabs" />
     <field id="stateChange" type="assocarray" alwaysNotify="true" />

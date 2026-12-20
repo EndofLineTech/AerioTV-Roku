@@ -1,0 +1,20 @@
+[
+ {
+  "id": 1,
+  "name": "Alpha",
+  "is_active": true,
+  "enable_vod": true
+ },
+ {
+  "id": 2,
+  "name": "Beta",
+  "is_active": true,
+  "enable_vod": false
+ },
+ {
+  "id": 3,
+  "name": "custom",
+  "is_active": true,
+  "enable_vod": true
+ }
+]

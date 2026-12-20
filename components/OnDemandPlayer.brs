@@ -159,12 +159,12 @@ sub onMediaState()
         if m.session.mode = "vod"
             if nativeUnsupportedFormat(m.video.errorCode, m.video.errorStr)
                 m.message.text = playbackFailureText(m.video.errorCode, m.video.errorStr) + chr(10) + "Retrying won't help on this Roku."
-                if m.top.request.providerType <> "xtream" then m.message.text += chr(10) + "Back to the title, then Choose source version if another copy is available (authorized accounts)."
+                if m.top.request.providerType <> "xtream" then m.message.text += chr(10) + "Back to the title, then Version to pick another copy if there is one (authorized accounts)."
                 m.message.text += chr(10) + "Back  Return"
             else if m.top.request.providerType = "xtream"
                 m.message.text += chr(10) + "If this title keeps failing, return to its category or sign in again."
             else
-                m.message.text += chr(10) + "If this source keeps failing: Back to the title, then Choose source version (authorized accounts)."
+                m.message.text += chr(10) + "If this source keeps failing: Back to the title, then Version to pick another copy (authorized accounts)."
             end if
         end if
         if m.session.mode = "catchup" then m.message.text = "Archive unavailable or expired. Return to the guide and open the program again for a new session." + chr(10) + "OK / Back  Return"

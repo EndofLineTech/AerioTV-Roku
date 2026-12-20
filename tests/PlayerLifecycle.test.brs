@@ -2074,3 +2074,12 @@ sub runGuideVodDuringMiniFailure()
         assertEqual(m.page, "guide", "missing or retired callback leaves Guide usable")
     end for
 end sub
+
+' No media or request server here, so Movies and TV Shows stay on the playlist.
+function openMediaHub(kind as string, open as string) as boolean
+    return false
+end function
+
+function reopenMediaHub() as boolean
+    return false
+end function

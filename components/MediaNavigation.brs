@@ -36,6 +36,8 @@ sub openVodLibrary(kind as string)
     if m.accountPreferences.vodEnabled = false then return
     if kind = "movie" and m.capabilities.movies <> "allowed" then return
     if kind = "series" and m.capabilities.series <> "allowed" then return
+    ' With a media or request server, Movies and TV Shows open on For You.
+    if openMediaHub(kind, "home") then return
     stopPlayback()
     m.guide.active = false
     m.guide.visible = false
@@ -67,6 +69,7 @@ sub closeVodLibrary()
     if m.vod.config <> invalid
         if textValue(m.vod.config.providerType) = "xtream" then m.vod.config = invalid
     end if
+    if reopenMediaHub() then return
     m.page = "guide"
     m.guide.visible = true
     m.guide.active = true
@@ -575,6 +578,11 @@ sub resetMediaNavigation()
     cancelDvrPlayback()
     if m.settingsHub <> invalid then m.settingsHub.active = false
     m.archiveSeeking = false
+    m.mediaHubReturn = invalid
+    if m.mediaHub <> invalid
+        m.mediaHub.active = false
+        m.mediaHub.config = {}
+    end if
     m.vodTransport = invalid
     m.mediaIdentity = ""
     m.mediaItem = invalid
@@ -601,6 +609,7 @@ sub onMediaProgress(event as object)
         if progress.identity <> m.mediaIdentity or progress.key <> m.mediaItem.key or not mediaNumber(progress.position) or not mediaNumber(progress.duration) then return
         if progress.duration <= 0 then return
         final = progress.finished or progress.closing = true or progress.state = "stopped"
+        playlistPlexProgress(m.mediaItem, progress, m.mediaIdentity, final)
         if not final and progress.state = m.lastVodState and m.lastVodWrite > uiNow() - 15 then return
         m.lastVodWrite = uiNow()
         m.lastVodState = progress.state

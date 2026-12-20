@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="MediaCard" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="showCard" />
+    <field id="focusPercent" type="float" onChange="showFocus" />
+    <field id="width" type="float" />
+    <field id="height" type="float" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
+  <script type="text/brightscript" uri="MediaCard.brs" />
+  <children>
+    <!-- Focus: a ring in the accent around the poster, as on the other AerioTV apps. -->
+    <AerioSurface id="ring" translation="[-4,-4]" width="228" height="338" radius="12" color="0x1AC4D8FF" opacity="0" />
+    <Rectangle id="back" width="220" height="330" color="0x14283FFF" />
+    <Label id="placeholder" translation="[14,110]" width="192" height="110" wrap="true" maxLines="3" horizAlign="center" font="font:SmallestSystemFont" color="0x9EB5C9FF" />
+    <Poster id="poster" width="220" height="330" loadWidth="220" loadHeight="330" loadDisplayMode="scaleToZoom" />
+    <!-- Browse tile art: a collection's backdrop under a shade so its name reads, or a logo on a light plate, since a Poster can only tint a logo, not draw it white. -->
+    <Rectangle id="shade" width="220" height="330" color="0x0000004D" visible="false" />
+    <Rectangle id="shadeLow" translation="[0,190]" width="220" height="140" color="0x000000A6" visible="false" />
+    <Label id="artName" translation="[14,226]" width="192" height="90" wrap="true" maxLines="2" vertAlign="bottom" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" visible="false" />
+    <AerioSurface id="logoPlate" translation="[16,105]" width="188" height="120" radius="16" color="0xE8F3FAFF" visible="false" />
+    <Poster id="logo" translation="[32,121]" width="156" height="88" loadWidth="300" loadHeight="170" loadDisplayMode="scaleToFit" visible="false" />
+    <!-- Rounded poster corners: cutouts in the page color. -->
+    <Poster id="cornerTl" uri="pkg:/images/ui-cutout-tl.png" width="8" height="8" blendColor="0x081525FF" />
+    <Poster id="cornerTr" uri="pkg:/images/ui-cutout-tr.png" translation="[212,0]" width="8" height="8" blendColor="0x081525FF" />
+    <Poster id="cornerBl" uri="pkg:/images/ui-cutout-bl.png" translation="[0,322]" width="8" height="8" blendColor="0x081525FF" />
+    <Poster id="cornerBr" uri="pkg:/images/ui-cutout-br.png" translation="[212,322]" width="8" height="8" blendColor="0x081525FF" />
+    <!-- The status pill, top right. -->
+    <AerioSurface id="badgeFill" translation="[10,10]" height="28" radius="14" visible="false" />
+    <Label id="badge" translation="[24,10]" height="28" vertAlign="center" color="0xFFFFFFFF">
+      <Font role="font" uri="font:BoldSystemFontFile" size="16" />
+    </Label>
+    <!-- The rating, bottom right of the poster: one decimal, white on dark, as on the other AerioTV apps. -->
+    <AerioSurface id="ratingFill" translation="[150,296]" width="64" height="28" radius="6" color="0x000000B3" visible="false" />
+    <Label id="rating" translation="[150,296]" width="64" height="28" horizAlign="center" vertAlign="center" color="0xFFFFFFFF">
+      <Font role="font" uri="font:BoldSystemFontFile" size="16" />
+    </Label>
+    <!-- The Plex prompt's buttons on For You. -->
+    <AerioSurface id="actionPlate" width="300" height="84" radius="42" color="0x14283FFF" visible="false" />
+    <Label id="actionLabel" width="300" height="84" horizAlign="center" vertAlign="center" color="0xE8F3FAFF" visible="false">
+      <Font role="font" uri="font:BoldSystemFontFile" size="26" />
+    </Label>
+    <Rectangle id="progressTrack" translation="[0,324]" width="220" height="6" color="0x00000099" visible="false" />
+    <Rectangle id="progressFill" translation="[0,324]" width="0" height="6" color="0x1AC4D8FF" visible="false" />
+    <!-- Two centered title lines, always two high so rows line up, then the year. -->
+    <Label id="title" translation="[0,336]" width="220" height="44" horizAlign="center" vertAlign="top" wrap="true" maxLines="2" lineSpacing="0" color="0xE8F3FAFF">
+      <Font role="font" uri="font:SystemFontFile" size="18" />
+    </Label>
+    <Label id="subtitle" translation="[0,382]" width="220" height="20" horizAlign="center" color="0x9EB5C9FF">
+      <Font role="font" uri="font:SystemFontFile" size="16" />
+    </Label>
+  </children>
+</component>

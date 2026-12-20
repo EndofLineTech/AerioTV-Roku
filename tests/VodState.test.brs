@@ -117,5 +117,10 @@ sub main()
     episode = vodNormalize({id: 90, uuid: "xc-episode-90", name: "Episode", series: {id: 12}}, "episode")
     history = vodHistoryRecord(history, episode)
     if history[0].seriesId <> "12" or vodHistoryRecord(history, {id: "bad", kind: "movie"}).count() <> history.count() then stop
+    ' The playlist watchlist and hidden titles are what Dispatcharr Sync's watchlist and hiddenTitles
+    ' rows carry. A mark on a title only the Plex or request server has is kept in the media server's
+    ' own store, and even if one were written here in its shape, the playlist state drops it.
+    serverMarks = [{kind: "movie", title: "Glass Orchard", year: 2026, tmdbId: "900110", ratingKey: "77", playlistId: "", watchlist: true}, {key: "movie:900110", kind: "movie", title: "Glass Orchard", tmdbId: "900110", playlistId: "", hidden: true}, {kind: "series", id: "plex:5150", uuid: "", title: "Tin Harbor", watchlist: true}, {kind: "movie", id: "-5150", uuid: "plex-5150", title: "Tin Harbor", hidden: true}]
+    if vodState(serverMarks).count() <> 0 then stop
     print "ALL TESTS PASSED"
 end sub

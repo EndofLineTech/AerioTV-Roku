@@ -1,0 +1,57 @@
+[
+ {
+  "id": 1,
+  "name": "Holiday",
+  "category_type": "movie",
+  "m3u_accounts": [
+   {
+    "m3u_account": 1,
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "id": 2,
+  "name": "action",
+  "category_type": "movie",
+  "m3u_accounts": [
+   {
+    "m3u_account": 1,
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "id": 3,
+  "name": "HOLIDAY",
+  "category_type": "movie",
+  "m3u_accounts": [
+   {
+    "m3u_account": 3,
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "id": 4,
+  "name": "Beta Only",
+  "category_type": "movie",
+  "m3u_accounts": [
+   {
+    "m3u_account": 2,
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "id": 5,
+  "name": "Off",
+  "category_type": "movie",
+  "m3u_accounts": [
+   {
+    "m3u_account": 1,
+    "enabled": false
+   }
+  ]
+ }
+]

@@ -22,6 +22,14 @@ The report keys off `brs`'s declared vulnerable `uuid` range even though
 semver-major `brs@0.28.0`; it is not an acceptable supported update. Treat the
 remaining entries as a development-tool audit exception, not as a clean audit.
 
+## Media server lint
+
+`@rokucommunity/bslint@0.8.50` (pinned) lints the Plex and request server code
+through `npm run lint:media`. It peers on the pinned `brighterscript@0.73.5`,
+leaves `brs@0.39.0` in place, and did not change `npm audit` (checked
+2026-12-19). `bslint.json` keeps the correctness rules and turns the style rules
+off; only findings in the media server files fail the script.
+
 ## Rejected candidate
 
 The current `brs@0.45.0` candidate was installed and audited in an isolated

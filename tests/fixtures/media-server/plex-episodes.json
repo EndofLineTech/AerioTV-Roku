@@ -1,0 +1,127 @@
+{
+ "MediaContainer": {
+  "Metadata": [
+   {
+    "ratingKey": "2010101",
+    "type": "episode",
+    "title": "Episode 1",
+    "index": 1,
+    "parentIndex": 1,
+    "year": 2019,
+    "thumb": "/library/metadata/2010101/thumb/1",
+    "duration": 2700000,
+    "grandparentRatingKey": "201",
+    "grandparentTitle": "Prairie Doctors",
+    "grandparentThumb": "/library/metadata/201/thumb/1",
+    "originallyAvailableAt": "2019-01-11",
+    "addedAt": 1796822400,
+    "Media": [
+     {
+      "container": "mp4",
+      "videoCodec": "h264",
+      "audioCodec": "eac3",
+      "Part": [
+       {
+        "key": "/library/parts/2010101/file.mp4"
+       }
+      ]
+     }
+    ],
+    "viewCount": 1,
+    "lastViewedAt": 1796822400
+   },
+   {
+    "ratingKey": "2010102",
+    "type": "episode",
+    "title": "Episode 2",
+    "index": 2,
+    "parentIndex": 1,
+    "year": 2019,
+    "thumb": "/library/metadata/2010102/thumb/1",
+    "duration": 2700000,
+    "grandparentRatingKey": "201",
+    "grandparentTitle": "Prairie Doctors",
+    "grandparentThumb": "/library/metadata/201/thumb/1",
+    "originallyAvailableAt": "2019-01-12",
+    "addedAt": 1796908800,
+    "Media": [
+     {
+      "container": "mp4",
+      "videoCodec": "h264",
+      "audioCodec": "eac3",
+      "Part": [
+       {
+        "key": "/library/parts/2010102/file.mp4"
+       }
+      ]
+     }
+    ],
+    "viewCount": 1,
+    "lastViewedAt": 1796908800
+   },
+   {
+    "ratingKey": "2010201",
+    "type": "episode",
+    "title": "Episode 1",
+    "index": 1,
+    "parentIndex": 2,
+    "year": 2019,
+    "thumb": "/library/metadata/2010201/thumb/1",
+    "duration": 2700000,
+    "grandparentRatingKey": "201",
+    "grandparentTitle": "Prairie Doctors",
+    "grandparentThumb": "/library/metadata/201/thumb/1",
+    "originallyAvailableAt": "2019-02-11",
+    "addedAt": 1796822400,
+    "Media": [
+     {
+      "container": "mp4",
+      "videoCodec": "h264",
+      "audioCodec": "eac3",
+      "Part": [
+       {
+        "key": "/library/parts/2010201/file.mp4"
+       }
+      ]
+     }
+    ],
+    "viewOffset": 900000,
+    "lastViewedAt": 1797556800,
+    "Marker": [
+     {
+      "type": "intro",
+      "startTimeOffset": 5000,
+      "endTimeOffset": 65000
+     }
+    ]
+   },
+   {
+    "ratingKey": "2010202",
+    "type": "episode",
+    "title": "Episode 2",
+    "index": 2,
+    "parentIndex": 2,
+    "year": 2019,
+    "thumb": "/library/metadata/2010202/thumb/1",
+    "duration": 2700000,
+    "grandparentRatingKey": "201",
+    "grandparentTitle": "Prairie Doctors",
+    "grandparentThumb": "/library/metadata/201/thumb/1",
+    "originallyAvailableAt": "2019-02-12",
+    "addedAt": 1796908800,
+    "Media": [
+     {
+      "container": "mp4",
+      "videoCodec": "h264",
+      "audioCodec": "eac3",
+      "Part": [
+       {
+        "key": "/library/parts/2010202/file.mp4"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

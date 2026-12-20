@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- The title page's buttons in a row that wraps, as on the other AerioTV apps: the first is the
+     primary one, a status card may sit among them, and More opens the rest. -->
+<component name="MediaButtonRow" extends="Group">
+  <interface>
+    <field id="items" type="array" onChange="drawButtons" />
+    <field id="maxWidth" type="float" value="1620" />
+    <field id="active" type="boolean" onChange="activate" />
+    <field id="focusIndex" type="integer" value="0" />
+    <field id="selection" type="string" alwaysNotify="true" />
+    <field id="exitRequested" type="string" alwaysNotify="true" />
+    <field id="bottom" type="float" />
+  </interface>
+  <script type="text/brightscript" uri="MediaButtonRow.brs" />
+</component>

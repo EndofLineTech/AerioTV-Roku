@@ -175,6 +175,8 @@ end sub
 
 sub finishPhoneProfileOnboarding()
     retirePhoneProfileOnboarding()
+    ' The media server step resumes the deep link itself when it closes.
+    if offerMediaServerSetup() then return
     resumePendingVodDeepLink()
 end sub
 

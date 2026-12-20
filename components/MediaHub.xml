@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="MediaHub" extends="Group">
+  <interface>
+    <field id="config" type="assocarray" />
+    <field id="active" type="boolean" onChange="onActive" />
+    <field id="playlistRequested" type="assocarray" alwaysNotify="true" />
+    <field id="destination" type="string" alwaysNotify="true" />
+    <field id="exitRequested" type="boolean" alwaysNotify="true" />
+    <field id="notice" type="string" alwaysNotify="true" />
+    <field id="watchlistRemoved" type="assocarray" alwaysNotify="true" />
+    <field id="progressCleared" type="assocarray" alwaysNotify="true" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/source/TaskSupport.brs" />
+  <script type="text/brightscript" uri="pkg:/source/DispatcharrModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerStore.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerRegistry.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerRules.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerLists.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerLibrary.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerTitle.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerArt.brs" />
+  <script type="text/brightscript" uri="MediaHub.brs" />
+  <script type="text/brightscript" uri="MediaHubCategories.brs" />
+  <script type="text/brightscript" uri="MediaHubTitle.brs" />
+  <children>
+    <Rectangle width="1920" height="1080" color="0x081525FF" />
+    <TopNavigation id="kinds" translation="[96,20]" availableWidth="1728" pillWidth="199" labelFontSize="22" />
+    <TopNavigation id="subs" translation="[96,88]" availableWidth="1728" pillWidth="199" labelFontSize="20" allowUp="true" style="choice" />
+    <Label id="status" translation="[96,150]" width="1728" height="34" horizAlign="center" font="font:SmallestSystemFont" color="0x9EB5C9FF" />
+    <!-- TMDB's credit where its posters and art show, in the status line's place once titles are up. -->
+    <Group id="credit" visible="false">
+      <Poster id="creditLogo" uri="pkg:/images/tmdb-logo.png" translation="[96,150]" width="137" height="18" loadDisplayMode="scaleToFit" />
+      <Label id="creditText" translation="[252,142]" width="1572" height="46" wrap="true" maxLines="2" vertAlign="center" color="0x9EB5C9FF">
+        <Font role="font" uri="font:SystemFontFile" size="17" />
+      </Label>
+    </Group>
+    <RowList id="rows" translation="[96,190]" itemComponentName="MediaCard" numRows="2" itemSize="[1728,460]" rowItemSize="[[220,402]]" rowItemSpacing="[[24,0]]" showRowLabel="[true]" rowLabelOffset="[[0,12]]" vertFocusAnimationStyle="floatingFocus" rowFocusAnimationStyle="floatingFocus" rowLabelColor="0xE8F3FAFF" drawFocusFeedback="false" />
+    <!-- The Library header, as on the other AerioTV apps: title and count, Search, Sort, Filter and
+         Browse by, then the playlist's groups as pills. -->
+    <Group id="libHeader" visible="false">
+      <Label id="libTitle" translation="[96,146]" height="56" vertAlign="center" color="0xE8F3FAFF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="24" />
+      </Label>
+      <Label id="libCount" translation="[96,146]" width="700" height="56" vertAlign="center" color="0x6F8296FF">
+        <Font role="font" uri="font:SystemFontFile" size="20" />
+      </Label>
+      <TopNavigation id="libBar" translation="[1000,149]" pillWidth="196" pillGap="12" labelFontSize="20" allowUp="true" style="choice" />
+      <!-- The A to Z rail beside the grid, as on the other AerioTV apps. -->
+      <AerioPillList id="rail" translation="[1836,268]" itemSize="[52,29]" numRows="27" color="0x9EB5C9FF" focusedColor="0x0A1628FF" focusBitmapBlendColor="0x1AC4D8FF" visible="false" />
+      <RowList id="genres" translation="[96,212]" itemComponentName="MediaPill" numRows="1" itemSize="[1728,48]" rowItemSize="[[220,48]]" rowItemSpacing="[[12,0]]" showRowLabel="[false]" drawFocusFeedback="false" rowFocusAnimationStyle="floatingFocus" />
+    </Group>
+    <MarkupGrid id="grid" translation="[120,268]" itemComponentName="MediaCard" numColumns="7" numRows="2" itemSize="[220,402]" itemSpacing="[24,8]" vertFocusAnimationStyle="floatingFocus" drawFocusFeedback="false" visible="false" />
+    <Group id="page" visible="false">
+      <Rectangle width="1920" height="1080" color="0x081525FF" />
+      <Label id="pageTitle" translation="[460,90]" width="1340" height="100" wrap="true" maxLines="2" font="font:LargeBoldSystemFont" color="0xE8F3FAFF" />
+      <Poster id="pagePoster" translation="[120,210]" width="300" height="450" loadWidth="300" loadHeight="450" loadDisplayMode="scaleToFit" />
+      <Label id="pageMeta" translation="[460,200]" width="700" height="40" font="font:SmallSystemFont" color="0x9EB5C9FF" />
+      <LayoutGroup id="pageBadges" translation="[460,252]" layoutDirection="horiz" itemSpacings="[12]" />
+      <Label id="pageText" translation="[460,310]" width="700" height="500" wrap="true" maxLines="14" font="font:SmallSystemFont" color="0xE8F3FAFF" />
+      <AerioPillList id="actions" translation="[1250,210]" itemSize="[560,62]" numRows="10" itemSpacing="[0,8]" vertFocusAnimationStyle="floatingFocus" color="0xE8F3FAFF" focusedColor="0x0A1628FF" focusBitmapBlendColor="0x1AC4D8FF" />
+      <Label id="pageNote" translation="[460,900]" width="1340" height="60" wrap="true" font="font:SmallSystemFont" color="0xFFB020FF" />
+    </Group>
+    <!-- One title, laid out as on the other AerioTV apps: a backdrop hero with the meta line, the
+         plot and a row of buttons, then seasons and episodes, cast, facts and related titles. The
+         body scrolls up as focus moves down. -->
+    <Group id="titlePage" visible="false">
+      <Rectangle width="1920" height="1080" color="0x081525FF" />
+      <Group id="titleBody">
+        <Rectangle translation="[96,30]" width="1728" height="620" color="0x0D1E33FF" />
+        <Poster id="heroArt" translation="[96,30]" width="1728" height="620" loadWidth="1280" loadHeight="720" loadDisplayMode="scaleToZoom" />
+        <Poster id="heroPoster" translation="[1460,70]" width="300" height="450" loadWidth="300" loadHeight="450" loadDisplayMode="scaleToFit" visible="false" />
+        <Poster translation="[96,30]" width="1300" height="620" uri="pkg:/images/media-hero-left.png" blendColor="0x081525FF" />
+        <Poster translation="[96,330]" width="1728" height="322" uri="pkg:/images/media-hero-bottom.png" blendColor="0x081525FF" />
+        <Label id="heroTitle" translation="[136,150]" width="960" height="130" wrap="true" maxLines="2" vertAlign="bottom" color="0xFFFFFFFF">
+          <Font role="font" uri="font:BoldSystemFontFile" size="52" />
+        </Label>
+        <Label id="heroMeta" translation="[136,288]" height="40" color="0x9EB5C9FF">
+          <Font role="font" uri="font:SystemFontFile" size="22" />
+        </Label>
+        <!-- The rating after the meta line: a star and the number in the accent. -->
+        <Label id="heroRating" translation="[136,288]" height="40" color="0x1AC4D8FF">
+          <Font role="font" uri="font:SystemFontFile" size="22" />
+        </Label>
+        <LayoutGroup id="heroBadges" translation="[136,336]" layoutDirection="horiz" itemSpacings="[10]" />
+        <Label id="heroText" translation="[136,392]" width="760" height="150" wrap="true" maxLines="4" color="0xE8F3FAD9">
+          <Font role="font" uri="font:SystemFontFile" size="22" />
+        </Label>
+        <MediaButtonRow id="buttons" translation="[136,572]" />
+        <Label id="titleNote" translation="[136,660]" width="1620" height="40" color="0xFFB020FF">
+          <Font role="font" uri="font:SystemFontFile" size="22" />
+        </Label>
+        <RowList id="seasonPills" itemComponentName="MediaPill" numRows="1" itemSize="[1680,48]" rowItemSize="[[260,48]]" rowItemSpacing="[[16,0]]" showRowLabel="[false]" drawFocusFeedback="false" rowFocusAnimationStyle="floatingFocus" visible="false" />
+        <RowList id="episodeRow" itemComponentName="MediaEpisode" numRows="1" itemSize="[1680,280]" rowItemSize="[[360,262]]" rowItemSpacing="[[32,0]]" showRowLabel="[false]" rowFocusAnimationStyle="floatingFocus" drawFocusFeedback="false" visible="false" />
+        <Label id="castTitle" text="Cast &amp; Crew" height="44" color="0xE8F3FAFF" visible="false">
+          <Font role="font" uri="font:BoldSystemFontFile" size="28" />
+        </Label>
+        <RowList id="castRow" itemComponentName="MediaPerson" numRows="1" itemSize="[1680,400]" rowItemSize="[[220,392]]" rowItemSpacing="[[24,0]]" showRowLabel="[false]" rowFocusAnimationStyle="floatingFocus" drawFocusFeedback="false" visible="false" />
+        <Group id="facts" visible="false" />
+        <Label id="relatedTitle" text="Available Related Titles" height="44" color="0xE8F3FAFF" visible="false">
+          <Font role="font" uri="font:BoldSystemFontFile" size="28" />
+        </Label>
+        <RowList id="relatedRow" itemComponentName="MediaCard" numRows="1" itemSize="[1680,420]" rowItemSize="[[220,402]]" rowItemSpacing="[[32,0]]" showRowLabel="[false]" rowFocusAnimationStyle="floatingFocus" drawFocusFeedback="false" visible="false" />
+        <Label id="titleCredit" height="60" width="1620" wrap="true" color="0x9EB5C9FF" visible="false">
+          <Font role="font" uri="font:SystemFontFile" size="17" />
+        </Label>
+      </Group>
+    </Group>
+    <!-- Sort, Filter, Browse by and card options, over the screen while one is open. -->
+    <Group id="categoryPicker" visible="false">
+      <Rectangle width="1920" height="1080" color="0x00000080" />
+      <Rectangle translation="[560,110]" width="800" height="900" color="0x0D1E33F2" />
+      <Label id="pickerTitle" translation="[600,130]" width="720" height="60" vertAlign="center" color="0xE8F3FAFF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="32" />
+      </Label>
+      <AerioPillList id="categoryList" translation="[600,206]" itemSize="[720,56]" numRows="13" itemSpacing="[0,6]" vertFocusAnimationStyle="floatingFocus" color="0xE8F3FAFF" focusedColor="0x0A1628FF" focusBitmapBlendColor="0x1AC4D8FF" />
+    </Group>
+    <MediaPlayer id="player" visible="false" />
+    <Timer id="pinClock" duration="3" repeat="true" />
+    <Timer id="newsClock" duration="60" repeat="true" />
+  </children>
+</component>

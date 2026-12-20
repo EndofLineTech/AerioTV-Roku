@@ -1,0 +1,77 @@
+[
+ {
+  "name": "Living Room Player",
+  "provides": "client,player",
+  "clientIdentifier": "player-1",
+  "owned": true,
+  "accessToken": "fake-player-token",
+  "connections": [
+   {
+    "uri": "http://10.0.0.9:32500",
+    "local": true
+   }
+  ]
+ },
+ {
+  "name": "Friend Plex",
+  "provides": "server",
+  "clientIdentifier": "shared-1",
+  "owned": false,
+  "accessToken": "fake-shared-token",
+  "connections": [
+   {
+    "uri": "https://friend.example.test:32400",
+    "local": false,
+    "relay": false
+   }
+  ]
+ },
+ {
+  "name": "Basement",
+  "provides": "server,player",
+  "clientIdentifier": "srv-1",
+  "owned": true,
+  "accessToken": "fake-server-token",
+  "connections": [
+   {
+    "uri": "https://relay.plex.example.test:8443",
+    "local": false,
+    "relay": true
+   },
+   {
+    "uri": "https://203-0-113-5.abc.plex.direct:32400",
+    "local": false,
+    "relay": false
+   },
+   {
+    "uri": "https://10-0-0-5.abc.plex.direct:32400",
+    "local": true,
+    "relay": false
+   },
+   {
+    "uri": "rtsp://10.0.0.5:554",
+    "local": true
+   }
+  ]
+ },
+ {
+  "name": "No Token",
+  "provides": "server",
+  "clientIdentifier": "srv-x",
+  "owned": true,
+  "connections": [
+   {
+    "uri": "http://10.0.0.7:32400",
+    "local": true
+   }
+  ]
+ },
+ {
+  "name": "No Address",
+  "provides": "server",
+  "clientIdentifier": "srv-y",
+  "owned": true,
+  "accessToken": "fake-y",
+  "connections": []
+ }
+]

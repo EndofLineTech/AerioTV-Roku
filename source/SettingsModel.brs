@@ -161,6 +161,9 @@ function settingsHubAllEntries(page as string, model as object) as object
             if type(model.profilesBaseline) = "Boolean" or type(model.profilesBaseline) = "roBoolean"
                 if model.profilesBaseline then entries.push({title: "Profiles", page: "profiles"})
             end if
+        end if
+        entries.push({title: "Media Server Integration", action: "mediaServer"})
+        if model <> invalid
             if model.permissionsAvailable = true then entries.push({title: "Account permissions", page: "permissions"})
         end if
         return entries

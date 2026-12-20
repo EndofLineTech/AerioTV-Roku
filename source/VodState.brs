@@ -202,7 +202,7 @@ end function
 ' Arrays read back from SceneGraph fields may be non-resizable on the device.
 function vodDetailMenu(item as object, entry as object) as object
     actions = ["play"]
-    buttons = ["Play from beginning"]
+    buttons = ["Play from Playlist"]
     if item.kind = "series"
         actions = ["episodes"]
         buttons = ["Browse episodes"]
@@ -211,7 +211,7 @@ function vodDetailMenu(item as object, entry as object) as object
         buttons = ["Play as MP4", "Play as Matroska"]
     else if vodResumePosition(entry, entry.duration) > 0
         actions.unshift("resume")
-        buttons.unshift("Resume")
+        buttons = ["Resume from Playlist", "Play from beginning"]
     end if
     label = "Add to watchlist"
     if entry.watchlist then label = "Remove from To Watch" else label = "Add to To Watch"

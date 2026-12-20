@@ -20,6 +20,8 @@ sub init()
     m.pendingSeriesTarget = invalid
     m.pendingShelfNext = invalid
     m.fromUnifiedSearch = false
+    m.playWhenReady = false
+    m.playFromStart = false
     m.failure = ""
     m.bypassCache = false
     background = uiRect(m.top, 0, 0, 1920, 1080, "0x0A1628FF")
@@ -102,6 +104,7 @@ sub configureVod()
     m.pendingSeriesTarget = invalid
     m.pendingShelfNext = invalid
     m.fromUnifiedSearch = false
+    m.playWhenReady = false
     m.shelf = "catalog"
     if textValue(m.top.config.providerType) = "xtream" then m.shelf = "categories"
     m.failure = ""
@@ -168,11 +171,18 @@ sub openUnifiedSearchResult()
     selected = m.top.searchSelection
     config = m.top.config
     if not m.top.active or type(selected) <> "roAssociativeArray" or type(config) <> "roAssociativeArray" then return
-    if textValue(config.providerType) = "xtream" or selected.accountScope <> config.accountScope then return
+    xtream = textValue(config.providerType) = "xtream"
+    ' A media title page names the exact Xtream item; search results do not.
+    if (xtream and selected.direct <> true) or selected.accountScope <> config.accountScope then return
     if selected.kind <> m.kind or (m.kind <> "movie" and m.kind <> "series") then return
     if not CreateObject("roRegex", "^[1-9][0-9]{0,9}$", "").isMatch(textValue(selected.id)) then return
     m.fromUnifiedSearch = true
+    ' "Play from Playlist" on a media page: the title starts once its page is ready.
+    m.playWhenReady = selected.play = true
+    ' "Play from Beginning in Playlist" plays from the start even where there is a resume point.
+    m.playFromStart = selected.restart = true
     m.shelf = "catalog"
+    if xtream then m.shelf = "categories"
     m.query = left(textValue(selected.query), 120)
     m.category = ""
     m.providerId = ""
@@ -384,50 +394,8 @@ sub onVodLoaded(event as object)
         dialog.title = m.detail.title
         m.descriptionNotice = ""
         m.tmdbNotice = ""
-        entry = vodStateEntry(m.top.savedState, m.detail)
-        menu = vodDetailMenu(m.detail, entry)
-        if m.pendingSeriesTarget <> invalid and (menu.actions[0] = "play" or menu.actions[0] = "resume")
-            verb = "Play"
-            if m.pendingSeriesTarget.action = "resume" then verb = "Resume"
-            menu.buttons[0] = verb + " S" + m.detail.season + " E" + m.detail.episode
-        end if
-        if m.pendingShelfNext <> invalid and menu.actions[0] = "play" then menu.buttons[0] = "Play next S" + m.detail.season + " E" + m.detail.episode
-        m.targetDetailKind = ""
-        m.pendingSeriesTarget = invalid
-        m.pendingShelfNext = invalid
-        if m.detail.kind = "series" and textValue(m.top.config.providerType) <> "xtream"
-            menu.actions.unshift("seriesTarget")
-            menu.buttons.unshift("Play / resume next episode")
-        end if
-        if textValue(m.top.config.providerType) = "xtream"
-            directMenu = {actions: [], buttons: []}
-            for i = 0 to menu.actions.count() - 1
-                if menu.actions[i] <> "hidden" and menu.actions[i] <> "watched"
-                    directMenu.actions.push(menu.actions[i])
-                    directMenu.buttons.push(menu.buttons[i])
-                end if
-            end for
-            menu = directMenu
-        end if
-        menu.actions.pop()
-        menu.buttons.pop()
-        if type(m.top.permissions) = "roAssociativeArray"
-            if m.top.permissions.level >= 10 and m.detail.kind <> "series" and textValue(m.top.config.providerType) <> "xtream"
-                menu.actions.push("versions")
-                menu.buttons.push("Choose source version")
-                if textValue(entry.relationId) <> ""
-                    menu.actions.push("autoSource")
-                    menu.buttons.push("Use Auto source")
-                end if
-            end if
-        end if
-        if m.top.config.tmdbEnabled = true and m.top.config.tmdbKey <> ""
-            menu.actions.push("related") : menu.buttons.push("Related titles in my library")
-            menu.actions.push("people") : menu.buttons.push("Cast and crew discovery")
-            if vodExternalLinks(m.detail).count() = 0 then menu.actions.push("links") : menu.buttons.push("External information / trailer links")
-        end if
-        menu.actions.push("synopsis") : menu.buttons.push("Full synopsis")
-        menu.actions.push("back") : menu.buttons.push("Back")
+        menu = buildDetailMenu()
+        m.top.detailOpened = m.detail
         m.detailActions = menu.actions
         dialog.buttons = menu.buttons
         dialog.observeField("buttonSelected", "onVodDetailAction")
@@ -438,6 +406,14 @@ sub onVodLoaded(event as object)
         beginDescription()
         beginTmdb()
         drawVod()
+        if m.playWhenReady = true
+            first = m.detailActions[0]
+            ' A show first looks up its next episode, then comes back here to play it.
+            if first <> "seriesTarget" then m.playWhenReady = false
+            if first = "resume" and m.playFromStart = true then first = "play"
+            m.playFromStart = false
+            if first = "seriesTarget" or first = "play" or first = "resume" then runDetailAction(first)
+        end if
         return
     end if
     m.items = []
@@ -684,7 +660,10 @@ sub onVodDetailAction(event as object)
     if not isCurrentTaskEvent(event, m.dialog) then return
     choice = event.getData()
     if choice < 0 or choice >= m.detailActions.count() then return
-    action = m.detailActions[choice]
+    runDetailAction(m.detailActions[choice])
+end sub
+
+sub runDetailAction(action as string)
     dismissVodDialog()
     if action = "back"
         if m.fromUnifiedSearch then m.top.exitRequested = true
@@ -1148,6 +1127,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
             enterDiscovery("person", m.discoveryAnchor, m.items[m.index].id)
         else if m.shelf = "versions"
             m.relationId = m.items[m.index].id
+            if m.versionNames = invalid then m.versionNames = {}
+            m.versionNames[m.relationId] = textValue(m.items[m.index].sourceName)
             itemId = m.versionItem.id
             m.versionFor = itemId
             restoreVersionPage()
@@ -1293,4 +1274,69 @@ end sub
 sub closeVodLink(event as object)
     if not isCurrentTaskEvent(event, m.dialog) then return
     m.dialog.close = true
+end sub
+
+' The playlist title page's buttons for m.detail, from its saved state.
+function buildDetailMenu() as object
+    entry = vodStateEntry(m.top.savedState, m.detail)
+    menu = vodDetailMenu(m.detail, entry)
+    if m.pendingSeriesTarget <> invalid and (menu.actions[0] = "play" or menu.actions[0] = "resume")
+        verb = "Play"
+        if m.pendingSeriesTarget.action = "resume" then verb = "Resume"
+        menu.buttons[0] = verb + " S" + m.detail.season + " E" + m.detail.episode + " from Playlist"
+    end if
+    if m.pendingShelfNext <> invalid and menu.actions[0] = "play" then menu.buttons[0] = "Play next S" + m.detail.season + " E" + m.detail.episode + " from Playlist"
+    m.targetDetailKind = ""
+    m.pendingSeriesTarget = invalid
+    m.pendingShelfNext = invalid
+    if m.detail.kind = "series" and textValue(m.top.config.providerType) <> "xtream"
+        menu.actions.unshift("seriesTarget")
+        menu.buttons.unshift("Play / resume next episode from Playlist")
+    end if
+    if textValue(m.top.config.providerType) = "xtream"
+        directMenu = {actions: [], buttons: []}
+        for i = 0 to menu.actions.count() - 1
+            if menu.actions[i] <> "hidden" and menu.actions[i] <> "watched"
+                directMenu.actions.push(menu.actions[i])
+                directMenu.buttons.push(menu.buttons[i])
+            end if
+        end for
+        menu = directMenu
+    end if
+    menu.actions.pop()
+    menu.buttons.pop()
+    if type(m.top.permissions) = "roAssociativeArray"
+        if m.top.permissions.level >= 10 and m.detail.kind <> "series" and textValue(m.top.config.providerType) <> "xtream"
+            menu.actions.push("versions")
+            ' Named as Android TV names it: "Version: Auto" or the chosen provider's copy.
+            version = "Auto"
+            if textValue(entry.relationId) <> ""
+                version = "Chosen source"
+                if m.versionNames <> invalid and textValue(m.versionNames[textValue(entry.relationId)]) <> "" then version = m.versionNames[textValue(entry.relationId)]
+            end if
+            menu.buttons.push("Version: " + version)
+            if textValue(entry.relationId) <> ""
+                menu.actions.push("autoSource")
+                menu.buttons.push("Use Auto source")
+            end if
+        end if
+    end if
+    if m.top.config.tmdbEnabled = true and m.top.config.tmdbKey <> ""
+        menu.actions.push("related") : menu.buttons.push("Related titles in my library")
+        menu.actions.push("people") : menu.buttons.push("Cast and crew discovery")
+        if vodExternalLinks(m.detail).count() = 0 then menu.actions.push("links") : menu.buttons.push("External information / trailer links")
+    end if
+    menu.actions.push("synopsis") : menu.buttons.push("Full synopsis")
+    menu.actions.push("back") : menu.buttons.push("Back")
+    return menu
+end function
+
+' Plex's newer watch state arrived for the open title: its Play and Resume buttons follow it.
+sub onServerMark()
+    mark = m.top.serverMark
+    if m.detail = invalid or m.dialog = invalid or type(mark) <> "roAssociativeArray" then return
+    if mark.key <> m.detail.key or m.dialog.id <> "vodDetails" then return
+    menu = buildDetailMenu()
+    m.detailActions = menu.actions
+    m.dialog.buttons = menu.buttons
 end sub

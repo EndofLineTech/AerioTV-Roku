@@ -1,0 +1,74 @@
+{
+ "page": 1,
+ "totalPages": 1,
+ "results": [
+  {
+   "id": 900101,
+   "mediaType": "movie",
+   "posterPath": "/poster-900101.png",
+   "overview": "The Harbour Light is made-up.",
+   "voteAverage": 7.25,
+   "popularity": 50,
+   "title": "The Harbour Light",
+   "releaseDate": "2021-03-15",
+   "mediaInfo": {
+    "tmdbId": 900101,
+    "status": 5,
+    "ratingKey": "101"
+   }
+  },
+  {
+   "id": 900205,
+   "mediaType": "tv",
+   "posterPath": "/poster-900205.png",
+   "overview": "Frontier Radio is made-up.",
+   "voteAverage": 7.25,
+   "popularity": 50,
+   "name": "Frontier Radio",
+   "firstAirDate": "2025-01-01",
+   "mediaInfo": {
+    "tmdbId": 900205,
+    "status": 2
+   }
+  },
+  {
+   "id": 900111,
+   "mediaType": "movie",
+   "posterPath": "/poster-900111.png",
+   "overview": "Orbit Below is made-up.",
+   "voteAverage": 7.25,
+   "popularity": 50,
+   "title": "Orbit Below",
+   "releaseDate": "2026-03-15",
+   "mediaInfo": {
+    "status": 3,
+    "downloadStatus": [
+     {
+      "size": 4000000000,
+      "sizeLeft": 1000000000
+     }
+    ]
+   }
+  },
+  {
+   "id": 900113,
+   "mediaType": "movie",
+   "posterPath": "/poster-900113.png",
+   "overview": "Ten Below Zero is made-up.",
+   "voteAverage": 7.25,
+   "popularity": 50,
+   "title": "Ten Below Zero",
+   "releaseDate": "2024-03-15"
+  },
+  {
+   "id": 31,
+   "mediaType": "person",
+   "name": "Ada Example"
+  },
+  {
+   "id": 0,
+   "mediaType": "movie",
+   "title": ""
+  }
+ ]
+}
