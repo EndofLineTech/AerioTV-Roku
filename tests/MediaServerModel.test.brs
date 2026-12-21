@@ -243,7 +243,6 @@ sub libraryTests()
     if oldest[0].title <> "A" or oldest[3].title <> "c" then stop
     if msSortCards(cards, "ratingDesc")[0].title <> "A" then stop
     if msSortId("bogus") <> "titleAsc" or msSortId("yearAsc") <> "yearAsc" then stop
-    if msSortNeedsAll("titleAsc") or not msSortNeedsAll("ratingDesc") then stop
     if msSortOptions().count() <> 5 or msSortOptions()[4].label <> "Rating · Highest" then stop
     ' The A to Z rail.
     letters = msRailLetters()

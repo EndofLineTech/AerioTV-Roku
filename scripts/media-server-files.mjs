@@ -10,6 +10,7 @@ export function mediaServerFiles() {
     'source/ProfilePlex.brs',
     ...readdirSync('components').filter((name) => /^MediaServer.*\.brs$/.test(name)).map((name) => join('components', name)),
     'components/MediaXtreamIndex.brs',
+    'components/MediaLetterJump.brs',
     'components/MediaPlaylistBatch.brs',
     'components/MediaServerArtFetch.brs',
   ].filter((file, index, all) => all.indexOf(file) === index).sort();

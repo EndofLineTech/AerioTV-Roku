@@ -73,12 +73,17 @@ sub drawLibraryHeader()
     count = 0
     if m.shownGrid <> invalid then count = m.shownGrid.count()
     more = false
+    shelf = invalid
     if m.query = "" and m.listCard = invalid
         shelf = m.libraries[m.kind]
-        more = shelf = invalid or not shelf.done
+        more = shelf = invalid or not shelf.done or shelf.partial
     end if
     m.libCount.text = ""
     if count > 0 then m.libCount.text = msLibraryCount(count, more)
+    ' What a source could not do is said beside the count.
+    note = msText(m.jumpNote)
+    if note = "" and shelf <> invalid then note = msText(shelf.note)
+    if m.query = "" and m.listCard = invalid and not hiddenShown() and count > 0 and note <> "" then m.libCount.text = m.libCount.text + "   ·   " + note
     ' A search that found a person says so beside the count.
     if m.query <> "" and m.listCard = invalid and msText(m.searchNote) <> "" then m.libCount.text = m.libCount.text + "   ·   " + m.searchNote
     drawLibBar()
@@ -295,6 +300,11 @@ function libraryKey(key as string) as boolean
         return key = "up" or key = "down"
     end if
     if key = "up" and m.grid.hasFocus()
+        ' The first row shown is not the library's first while more is read above it.
+        if m.query = "" and m.listCard = invalid and not hiddenShown() and moreAbove(m.libraries[m.kind])
+            if m.tasks.list = invalid or m.tasks.list.state <> "run" then loadMore(true)
+            return true
+        end if
         if m.genres.visible and m.genres.content <> invalid then m.genres.setFocus(true) else focusHeader()
         return true
     end if
@@ -549,26 +559,91 @@ end function
 
 sub onRailPicked()
     m.wantLetter = msRailLetters()[m.rail.itemSelected]
+    m.jumpNote = ""
     jumpToLetter()
 end sub
 
-' Jumps the grid to the letter, reading on through the library until it turns up.
+' Moves the grid to a letter among the titles already read, or opens the library at it.
 sub jumpToLetter()
     letter = m.wantLetter
     if letter = invalid or m.shownGrid = invalid then return
-    at = msLetterIndex(m.shownGrid, letter)
     shelf = m.libraries[m.kind]
-    if at < 0 and shelf <> invalid and not shelf.done and shelf.all.count() < 3000
+    if hiddenShown() then shelf = invalid
+    below = false
+    if shelf <> invalid
+        if shelf.landing <> invalid then return
+        below = msMergeMore(shelf.merge)
+    end if
+    at = msLetterSpot(m.shownGrid, letter, moreAbove(shelf), below)
+    if at < 0 and shelf <> invalid and not shelf.done
+        ' Already on its way.
+        task = m.tasks.list
+        if task <> invalid and task.state = "run" and task.request.op = "letter" and task.request.letter = letter then return
         m.status.text = "Finding " + letter + "..."
-        if m.tasks.list = invalid or m.tasks.list.state <> "run" then loadMore()
+        if letter = "#" and shelf.sort = "titleAsc"
+            openTop()
+        else
+            runTask("list", {op: "letter", kind: m.kind, sort: shelf.sort, letter: letter, known: shelf.known})
+        end if
         return
     end if
-    m.wantLetter = invalid
-    if m.status.text = "Finding " + letter + "..." then m.status.text = ""
+    endFinding()
     if at < 0 then return
     m.grid.jumpToItem = at
     m.grid.setFocus(true)
 end sub
+
+sub endFinding()
+    m.wantLetter = invalid
+    if left(m.status.text, 8) = "Finding " then m.status.text = ""
+end sub
+
+' The library again from its first title.
+sub openTop()
+    m.libraries.delete(m.kind)
+    m.wantContent = true
+    showLibrary()
+end sub
+
+' The library opened at a letter: the titles from it on, with those before it read as they are
+' scrolled to. A source that could not be asked is left out and named beside the count; with none
+' left the grid stays where it was.
+sub onLetter(result as object)
+    if m.wantLetter = invalid or m.query <> "" or m.listCard <> invalid or result.kind <> m.kind or result.sort <> sortNow() then return
+    if result.top = true
+        openTop()
+        return
+    end if
+    missed = msArray(result.missed)
+    if not result.ok
+        m.jumpNote = "Could not reach " + m.wantLetter
+        if missed.count() > 0 then m.jumpNote = m.jumpNote + ": " + missed[0]
+        endFinding()
+        drawLibraryHeader()
+        return
+    end if
+    ' A title met on both sides is one title, so the two merges share what they have placed.
+    seen = {}
+    shelf = {all: [], next: [], prev: [], sort: result.sort, landing: result.letter, top: "", known: result.known, missed: "", done: false}
+    if missed.count() > 0 then shelf.missed = missed[0]
+    shelf.merge = {seen: seen, sort: result.sort, folded: true, sources: result.next}
+    shelf.back = {seen: seen, sort: msOppositeSort(result.sort), folded: true, sources: result.prev}
+    m.libraries[m.kind] = shelf
+    m.shelfAge[m.kind] = CreateObject("roTimespan")
+    growShelf(shelf, false)
+end sub
+
+' The title a letter opens on: its first one shown, else, with all of them hidden, the next title.
+' "" while none is in yet.
+function landingKey(shelf as object, shown as object) as string
+    at = msLetterIndex(shown, shelf.landing)
+    if at >= 0 then return shown[at].key
+    for each card in shelf.next
+        if msCardIndex(shown, card.key) >= 0 then return card.key
+    end for
+    if msMergeMore(shelf.merge) or shown.count() = 0 then return ""
+    return shown[shown.count() - 1].key
+end function
 
 ' ---- Provider pills ----
 

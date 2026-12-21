@@ -5,7 +5,8 @@ function xtreamIndexPath(kind as string) as string
     return "cachefs:/media-xtream-" + kind + ".json"
 end function
 
-' Rows are [clean name, name, year, id, TMDB id, poster], sorted by name.
+' Rows are [clean name, name, year, id, TMDB id, poster, rating], sorted by name. An index from
+' before ratings were kept has none, and is rebuilt.
 function xtreamIndexRows(kind as string) as object
     if m.xtreamRows = invalid then m.xtreamRows = {}
     if m.xtreamRows[kind] <> invalid then return m.xtreamRows[kind]
@@ -18,8 +19,20 @@ function xtreamIndexRows(kind as string) as object
     return rows
 end function
 
+function xtreamIndexRated(kind as string) as boolean
+    for each row in xtreamIndexRows(kind)
+        if msRatingValue(row[6]) > 0 then return true
+    end for
+    return false
+end function
+
+' The index stops at 15,000 titles, so one that full may not hold them all.
+function xtreamIndexCapped(kind as string) as boolean
+    return xtreamIndexRows(kind).count() >= 15000
+end function
+
 function xtreamIndexCard(kind as string, row as object) as object
-    return msCard({kind: kind, title: row[1], year: row[2], playlistId: row[3], tmdbId: row[4], poster: row[5], badge: "In Playlist", key: "playlist:" + row[3]})
+    return msCard({kind: kind, rating: msRatingValue(row[6]), title: row[1], year: row[2], playlistId: row[3], tmdbId: row[4], poster: row[5], badge: "In Playlist", key: "playlist:" + row[3]})
 end function
 
 function xtreamIndexSearch(kind as string, query as string) as object
@@ -35,8 +48,44 @@ function xtreamIndexSearch(kind as string, query as string) as object
     return out
 end function
 
-function xtreamIndexPage(kind as string, offset as integer, count as integer) as object
-    rows = xtreamIndexRows(kind)
+' The rows in an order. They are kept by name, so a year or rating only gathers them in groups,
+' which keeps each group A to Z without a sort.
+function xtreamIndexOrder(rows as object, sort as string) as object
+    out = []
+    if sort = "titleAsc" then return rows
+    if sort = "titleDesc"
+        for i = rows.count() - 1 to 0 step -1
+            out.push(rows[i])
+        end for
+        return out
+    end if
+    groups = {}
+    ranks = []
+    for each row in rows
+        rank = msSortRank({year: row[2], rating: msRatingValue(row[6])}, sort)
+        name = rank.toStr()
+        if groups[name] = invalid
+            groups[name] = []
+            ' A few score of years or ratings at most, each put in its place as it turns up.
+            at = ranks.count()
+            ranks.push(rank)
+            while at > 0
+                if ranks[at - 1] <= rank then exit while
+                ranks[at] = ranks[at - 1]
+                at--
+            end while
+            ranks[at] = rank
+        end if
+        groups[name].push(row)
+    end for
+    for each rank in ranks
+        out.append(groups[rank.toStr()])
+    end for
+    return out
+end function
+
+function xtreamIndexPage(kind as string, offset as integer, count as integer, sort = "titleAsc" as string) as object
+    rows = xtreamIndexOrder(xtreamIndexRows(kind), sort)
     out = []
     last = offset + count - 1
     if last > rows.count() - 1 then last = rows.count() - 1
@@ -54,7 +103,7 @@ function opXtreamIndex(request as object) as object
     now = CreateObject("roDateTime").asSeconds()
     stored = ParseJson(msReadFile(xtreamIndexPath(kind)))
     if type(stored) = "roAssociativeArray"
-        if stored.scope = source.scope and now - msNumber(stored.built) < 86400 then return {ok: true, changed: false}
+        if stored.scope = source.scope and stored.version = 2 and now - msNumber(stored.built) < 86400 then return {ok: true, changed: false}
     end if
     action = "get_vod_categories"
     listing = "get_vod_streams"
@@ -89,7 +138,7 @@ function opXtreamIndex(request as object) as object
                     if tmdbId.toInt() <= 0 then tmdbId = ""
                     poster = msText(o.stream_icon)
                     if poster = "" then poster = msText(o.cover)
-                    rows.push([clean, name, year, itemId, tmdbId, poster])
+                    rows.push([clean, name, year, itemId, tmdbId, poster, msRatingValue(o.rating)])
                 end if
             end for
         end if
@@ -104,7 +153,7 @@ function opXtreamIndex(request as object) as object
     for each entry in sorted
         rows.push(entry.row)
     end for
-    msWriteFile(xtreamIndexPath(kind), FormatJson({scope: source.scope, built: now, rows: rows}))
+    msWriteFile(xtreamIndexPath(kind), FormatJson({version: 2, scope: source.scope, built: now, rows: rows}))
     return {ok: true, changed: true}
 end function
 

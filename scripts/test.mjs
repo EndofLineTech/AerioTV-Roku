@@ -1,14 +1,17 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 // The media server (Plex and request server) suites: each loads only what it tests, the shared
 // checks, and fakes for the device-only seams (registry, network, files, nodes).
-const mediaModel = ['source/MediaServerModel.brs', 'source/MediaServerKeys.brs', 'source/MediaServerEmby.brs', 'source/MediaServerStream.brs', 'source/MediaServerTogether.brs', 'source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'];
+const mediaModel = ['source/MediaServerModel.brs', 'source/MediaServerKeys.brs', 'source/MediaServerEmby.brs', 'source/MediaServerStream.brs', 'source/MediaServerTogether.brs', 'source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerLetters.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'];
 const mediaSupport = ['source/DispatcharrModel.brs', 'tests/support/MediaServerTestSupport.brs', 'tests/support/MediaServerFakeRegistry.brs'];
-const mediaTask = ['source/TaskSupport.brs', 'source/DispatcharrSyncKey.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaServerEmbyTask.brs', 'components/MediaServerEmbyLibrary.brs', 'components/MediaServerReports.brs', 'components/MediaXtreamIndex.brs', 'components/MediaServerArtFetch.brs', 'components/MediaPlaylistBatch.brs', 'tests/support/MediaServerFakeHttp.brs'];
+const mediaTask = ['source/TaskSupport.brs', 'source/DispatcharrSyncKey.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaServerEmbyTask.brs', 'components/MediaServerEmbyLibrary.brs', 'components/MediaServerReports.brs', 'components/MediaXtreamIndex.brs', 'components/MediaLetterJump.brs', 'components/MediaServerArtFetch.brs', 'components/MediaPlaylistBatch.brs', 'tests/support/MediaServerFakeHttp.brs'];
 const mediaNavigation = ['source/TaskSupport.brs', 'components/VodDeepLinkNavigation.brs', 'components/MediaServerNavigation.brs', 'components/MediaServerSetupNavigation.brs', 'components/MediaServerPlayback.brs', 'tests/support/MediaServerFakeNodes.brs'];
+// The Library screen over the real library reads: its suite has its own servers and runs the tasks
+// the screen starts, so what makes the task, draws the cards and header buttons or repeats a task function is left out.
+const mediaHub = ['source/TaskSupport.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaServerEmbyTask.brs', 'components/MediaServerEmbyLibrary.brs', 'components/MediaXtreamIndex.brs', 'components/MediaLetterJump.brs', { file: 'components/MediaHub.brs', without: ['init', 'runTask', 'requestsOn', 'cardNode'] }, { file: 'components/MediaHubCategories.brs', without: ['drawLibBar', 'drawGenres'] }, 'tests/support/MediaHubScreen.brs'];
 const mediaSuites = {
   MediaServerPrimitives: [],
   MediaServerParsers: [],
@@ -27,7 +30,27 @@ const mediaSuites = {
   MediaServerSetupNavigation: mediaNavigation,
   MediaServerHubReads: ['source/TaskSupport.brs', 'components/MediaHub.brs', 'tests/support/MediaServerFakeNodes.brs'],
   MediaServerEmbyHub: [...mediaNavigation, 'components/MediaServerEmbyHub.brs'],
+  MediaHubLibrary: mediaHub,
+  MediaHubLetters: mediaHub,
+  MediaHubLetterSources: mediaHub,
+  MediaHubLetterFailures: mediaHub,
+  MediaHubLetterEmby: mediaHub,
+  MediaHubLetterEmbyAlone: mediaHub,
+  MediaHubLetterRules: mediaHub,
 };
+
+// A component file without the named subs and functions, for a suite that has its own.
+function withoutParts({ file, without }) {
+  let text = readFileSync(file, 'utf8');
+  for (const name of without) {
+    const cut = text.replace(new RegExp(`^(sub|function) ${name}\\([\\s\\S]*?^end \\1\\r?\\n`, 'm'), '');
+    if (cut === text) throw new Error(`${file} has no ${name}`);
+    text = cut;
+  }
+  const out = join(mkdtempSync(join(tmpdir(), 'aeriotv-media-')), basename(file));
+  writeFileSync(out, text);
+  return out;
+}
 
 // tests/fixtures/media-server/*.json and its emby folder as one BrightScript function, so the JSON
 // stays the only source: msFixtureText("sync-cases") and msFixtureText("emby/user") return a file's text.
@@ -48,7 +71,7 @@ function mediaFixtures() {
 }
 
 function mediaArgs(suite) {
-  return ['node_modules/brs/bin/cli.js', '--root', 'tests/unit-root', ...mediaSupport, ...mediaModel, ...mediaSuites[suite], mediaFixtures(), `tests/${suite}.test.brs`];
+  return ['node_modules/brs/bin/cli.js', '--root', 'tests/unit-root', ...mediaSupport, ...mediaModel, ...mediaSuites[suite].map((entry) => (typeof entry === 'string' ? entry : withoutParts(entry))), mediaFixtures(), `tests/${suite}.test.brs`];
 }
 
 const suites = ['DispatcharrModel', 'GuideModel', 'XmltvModel', 'M3uModel', 'XtreamModel', 'XtreamVodModel', 'XtreamArchiveModel', 'XtreamTask', 'XtreamVodTask', 'SceneUi', 'AerioSurface', 'RemoteHints', 'TaskSupport', 'PlaybackModel', 'NowNextModel', 'PreferenceModel', 'ConnectionStore', 'ConnectionNavigation', 'ConnectionAuthTask', 'CapabilityModel', 'ProgramSearchModel', 'GuideUnifiedSearch', 'PlayerLifecycle', 'VideoGeometry', 'StreamSourceTask', 'GuideSettingsModel', 'ReminderModel', 'GuideMenu', 'LogoCache', 'VideoInput', 'GuideInput', 'GroupInput', 'PlayerOkHold', 'PlayerRemoteInput', 'GuideRemoteInput', 'StartupRecovery', 'AacStartup', 'CapabilityTask', 'PlayerOptionsInput', 'MetadataCacheModel', 'HttpPolicy', 'DvrRecordingModel', 'DvrPresentationModel', 'DvrNavigation', 'DvrView', 'GuideTaskCache', 'GuideMappingFallback', 'MappingTask', 'MappingDetailModel', 'LiveRecovery', 'PlaybackFailure', 'MediaSessionModel', 'VodModel', 'VodState', 'VodSeriesTarget', 'VodSeriesTask', 'CatchupModel', 'DiagnosticModel', 'OnDemandPlayer', 'RecordingSeekModel', 'ArchiveController', 'VodSeriesLoader', 'NavigationModel', 'DescriptionModel', 'VodDescriptionInput', 'SettingsModel', 'PlayerInfoClock', 'TmdbModel', 'TmdbTask', 'VodShelfTask', 'RemoteMapModel', 'SettingsRail', 'SettingsHubInput'];
@@ -374,7 +397,7 @@ for (const name of requested.length ? requested : suites) {
     ...(suite === 'XtreamGuideOverride' ? ['components/ConnectionNavigation.brs', 'components/GuideCache.brs', 'source/ConnectionStoreModel.brs', 'source/XtreamModel.brs', 'source/XtreamArchiveModel.brs'] : []),
     ...(suite === 'MappingTask' ? ['components/MappingTask.brs'] : []),
     ...(suite === 'MappingDetailModel' ? ['components/MappingDetailFetch.brs'] : []),
-    ...(suite === 'MediaServerModel' ? ['source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerModel.brs', 'source/MediaServerKeys.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'] : []),
+    ...(suite === 'MediaServerModel' ? ['source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerModel.brs', 'source/MediaServerKeys.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerLetters.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'] : []),
     `tests/${suite}.test.brs`,
     ...(suite === 'PlayerLifecycle' ? [`tests/entries/${name}.brs`] : []),
   ];

@@ -176,6 +176,7 @@ sub onTaskPartial(event as object)
     slot = slotFor(data.token)
     if slot = "art" then addArt(data.art)
     if slot = "list" and data.cards <> invalid then onList({op: "collection", cards: data.cards})
+    if slot = "list" and data.loaded <> invalid and m.sub = "library" then m.status.text = "Sorting " + data.loaded.toStr() + " titles..."
     if slot <> "home" or m.quietHome then return
     ' Rows belong to the tab the task was asked for, which may no longer be the open one.
     kind = m.tasks.home.request.kind
@@ -502,6 +503,7 @@ sub drawRows()
 end sub
 
 sub showLibrary()
+    m.wantLetter = invalid
     m.rows.visible = false
     m.grid.visible = true
     if m.query <> "" and m.listCard = invalid
@@ -510,7 +512,7 @@ sub showLibrary()
         m.shownGrid = []
         m.grid.content = CreateObject("roSGNode", "ContentNode")
         runTask("list", {op: "search", kind: m.kind, query: m.query, provider: msText(m.providerFor[m.kind]), wantProviders: m.providers.list = invalid})
-    else if m.libraries[m.kind] <> invalid and m.shelfAge[m.kind] <> invalid and m.shelfAge[m.kind].totalSeconds() <= 60
+    else if shelfReady()
         shelf = m.libraries[m.kind]
         ' An answer still on its way for another tab, or for a search, does not belong on this shelf.
         running = m.tasks.list
@@ -518,9 +520,6 @@ sub showLibrary()
         if not shelf.done and shelf.all.count() = 0
             ' Left before its first titles came: that is not an empty library.
             m.status.text = "Loading..."
-            loadMore()
-        else if msSortNeedsAll(sortNow()) and not shelf.done and shelf.all.count() < 3000
-            m.status.text = "Sorting " + shelf.all.count().toStr() + " titles..."
             loadMore()
         else
             drawGrid(shelf.all)
@@ -530,16 +529,36 @@ sub showLibrary()
         m.shownGrid = []
         m.grid.content = CreateObject("roSGNode", "ContentNode")
         m.libraries.delete(m.kind)
+        m.jumpNote = ""
         m.shelfAge[m.kind] = CreateObject("roTimespan")
         if categoryNow() <> "" then askForPlexIndex()
-        runTask("list", {op: "library", kind: m.kind, category: categoryNow()})
+        runTask("list", {op: "library", kind: m.kind, category: categoryNow(), sort: sortNow()})
     end if
     drawLibraryHeader()
     focusContent()
 end sub
 
+' Whether the titles already read can be shown in the chosen order. A library read to its end can be
+' put in any order here; one still loading has to be asked for again in the new one.
+function shelfReady() as boolean
+    shelf = m.libraries[m.kind]
+    if shelf = invalid or m.shelfAge[m.kind] = invalid or m.shelfAge[m.kind].totalSeconds() > 60 then return false
+    if shelf.sort = sortNow() then return true
+    if not shelf.done or shelf.partial then return false
+    m.grid.content = CreateObject("roSGNode", "ContentNode")
+    shelf.all = msSortCards(shelf.all, sortNow())
+    shelf.sort = sortNow()
+    shelf.note = ""
+    shelf.back = invalid
+    return true
+end function
+
 sub onList(result as object)
     if m.sub <> "library" then return
+    if result.op = "letter"
+        onLetter(result)
+        return
+    end if
     if result.op <> "library"
         if type(result.providers) = "roArray" then m.providers.list = result.providers
         m.searchNote = msText(result.note)
@@ -549,53 +568,127 @@ sub onList(result as object)
     end if
     if m.query <> "" or m.listCard <> invalid then return
     shelf = m.libraries[m.kind]
-    if shelf = invalid then shelf = {all: [], merge: {seen: {}}, done: false}
-    shelf.merge.sources = result.sources
-    added = msMergeStep(shelf.merge, shelf.all)
-    more = false
-    for each source in shelf.merge.sources
-        if source.buffer.count() > 0 or not source.done then more = true
-    end for
-    shelf.done = not more
+    if result.first = true
+        shelf = {all: [], sort: result.sort, merge: {seen: {}, sort: result.sort, sources: result.sources}}
+    else if shelf = invalid
+        ' The library was dropped while its next titles were read; it starts again.
+        showLibrary()
+        return
+    else
+        merge = shelf.merge
+        if result.back = true then merge = shelf.back
+        ' Titles for a part of the library that is no longer on screen.
+        if merge = invalid then return
+        merge.sources = msFreshSources(merge.sources, result.sources)
+    end if
     m.libraries[m.kind] = shelf
+    growShelf(shelf, result.back = true)
+end sub
+
+' Places the titles just read, below or above those listed, and reads on until the screen is full.
+sub growShelf(shelf as object, back as boolean)
+    if back
+        added = msMergeStep(shelf.back, shelf.prev)
+        more = msMergeMore(shelf.back)
+    else
+        list = shelf.all
+        if shelf.back <> invalid then list = shelf.next
+        added = msMergeStep(shelf.merge, list)
+        more = msMergeMore(shelf.merge)
+    end if
+    if shelf.back <> invalid then shelf.all = msWindowCards(shelf.prev, shelf.next)
+    shelf.done = not msMergeMore(shelf.merge) and not moreAbove(shelf)
+    shelf.note = msSortNote(shelf.merge.sources, shelf.sort)
+    shelf.partial = msText(shelf.missed) <> ""
+    sources = []
+    sources.append(shelf.merge.sources)
+    if shelf.back <> invalid then sources.append(shelf.back.sources)
+    for each source in sources
+        if source.partial = true then shelf.partial = true
+    end for
+    if shelf.partial and shelf.note = "" then shelf.note = msText(shelf.missed)
     index = m.plexIndex[m.kind]
     if index <> invalid and categoryNow() <> "" then linkCopies(shelf.all, index)
-    ' Any order but A to Z needs the whole library before it can show its first row.
-    wantsAll = msSortNeedsAll(sortNow()) and shelf.all.count() < 3000
-    if more and (added = 0 or wantsAll)
+    if more and added = 0
+        loadMore(back)
+        return
+    end if
+    drawGrid(shelf.all)
+    if hiddenShown() then return
+    ' A step may place only a few titles; the screen still fills without waiting for a key press.
+    if msMergeMore(shelf.merge) and (m.shownGrid.count() - m.gridAt < 24 or shelf.landing <> invalid)
         loadMore()
-        if wantsAll
-            m.status.text = "Loading " + shelf.all.count().toStr() + " titles..."
-            if shelf.all.count() > 0 then m.status.text = "Sorting " + shelf.all.count().toStr() + " titles..."
-        end if
-    else
-        drawGrid(shelf.all)
+    else if moreAbove(shelf) and m.gridAt < 14
+        loadMore(true)
     end if
 end sub
 
-sub loadMore()
-    runTask("list", {op: "library", kind: m.kind, sources: m.libraries[m.kind].merge.sources})
+' Whether the library goes on above the titles read, after opening it at a letter.
+function moreAbove(shelf as dynamic) as boolean
+    return shelf <> invalid and shelf.back <> invalid and msMergeMore(shelf.back)
+end function
+
+sub loadMore(back = false as boolean)
+    shelf = m.libraries[m.kind]
+    merge = shelf.merge
+    if back then merge = shelf.back
+    runTask("list", {op: "library", kind: m.kind, sources: msDrySources(merge.sources), sort: shelf.sort, back: back})
 end sub
 
 sub drawGrid(cards as object)
     focused = m.grid.itemFocused
     if hiddenShown() then cards = hiddenCards() else cards = msWithoutHidden(msArray(cards), hiddenTitles())
-    shown = msSortCards(msArray(cards), sortNow())
+    merged = m.query = "" and m.listCard = invalid and not hiddenShown()
+    shown = msGridOrder(msArray(cards), sortNow(), merged)
+    window = invalid
+    if merged and m.libraries[m.kind] <> invalid and m.libraries[m.kind].back <> invalid then window = m.libraries[m.kind]
+    landed = false
+    if window <> invalid
+        key = ""
+        if focused >= 0 and focused < msArray(m.shownGrid).count() then key = m.shownGrid[focused].key
+        if window.landing <> invalid
+            key = landingKey(window, shown)
+            landed = key <> ""
+            window.top = key
+        end if
+        ' Titles arrive above the ones on screen, so the place is kept by title and not by number.
+        skip = msWindowSkip(shown, msText(window.top), moreAbove(window))
+        if skip > 0
+            kept = []
+            for i = skip to shown.count() - 1
+                kept.push(shown[i])
+            end for
+            shown = kept
+        end if
+        if shown.count() > 0 then window.top = shown[0].key
+        at = msCardIndex(shown, key)
+        if at >= 0 then focused = at
+    end if
     content = CreateObject("roSGNode", "ContentNode")
     for each card in shown
         cardNode(content, card)
     end for
     m.shownGrid = shown
     hadFocus = m.grid.hasFocus()
+    ' Set first: new content reports the first title focused before the jump below.
+    m.gridAt = 0
+    if focused > 0 and focused < shown.count() then m.gridAt = focused
+    m.gridFilling = m.gridAt > 0
     m.grid.content = content
-    if focused > 0 and focused < shown.count() then m.grid.jumpToItem = focused
+    if m.gridAt > 0 or landed then m.grid.jumpToItem = m.gridAt
     if shown.count() = 0
         pickName = ""
         if m.listCard <> invalid then pickName = m.listCard.title
         m.status.text = msLibraryEmpty(m.kind, m.query, pickName)
     else
         m.status.text = ""
-        if hadFocus or m.wantContent = true then focusContent()
+        if landed
+            m.wantLetter = invalid
+            window.landing = invalid
+            m.grid.setFocus(true)
+        else if hadFocus or m.wantContent = true
+            focusContent()
+        end if
     end if
     drawLibraryHeader()
     updateCredit()
@@ -603,11 +696,19 @@ sub drawGrid(cards as object)
 end sub
 
 sub onGridFocused()
-    if m.sub <> "library" or m.query <> "" or m.listCard <> invalid then return
+    if m.sub <> "library" or m.query <> "" or m.listCard <> invalid or hiddenShown() then return
     shelf = m.libraries[m.kind]
-    if shelf = invalid or shelf.done or m.grid.itemFocused < shelf.all.count() - 14 then return
+    if shelf = invalid or shelf.done then return
+    ' Not the viewer at the top, only the grid being filled again.
+    if m.grid.itemFocused = 0 and m.gridFilling = true then return
+    m.gridFilling = false
     if m.tasks.list <> invalid and m.tasks.list.state = "run" then return
-    loadMore()
+    ' Counted on what is shown: hidden titles are in the library but not in the grid.
+    if msMergeMore(shelf.merge) and m.grid.itemFocused >= m.shownGrid.count() - 14
+        loadMore()
+    else if moreAbove(shelf) and m.grid.itemFocused < 14
+        loadMore(true)
+    end if
 end sub
 
 sub focusContent()

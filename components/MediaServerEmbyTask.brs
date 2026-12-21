@@ -233,8 +233,8 @@ function embyViewsPath() as string
 end function
 
 ' A page of one library, by name.
-function embyLibraryPath(view as string, plexType as string, start as integer, size as integer) as string
-    return embyUserPath() + "/Items?ParentId=" + msEncode(view) + "&Recursive=true&IncludeItemTypes=" + embyType(plexType) + "&Fields=" + embyFields() + "&SortBy=SortName&SortOrder=Ascending&StartIndex=" + start.toStr() + "&Limit=" + size.toStr() + "&EnableImageTypes=Primary&ImageTypeLimit=1&EnableUserData=true"
+function embyLibraryPath(view as string, plexType as string, start as integer, size as integer, sort = "titleAsc" as string) as string
+    return embyUserPath() + "/Items?ParentId=" + msEncode(view) + "&Recursive=true&IncludeItemTypes=" + embyType(plexType) + "&Fields=" + embyFields() + "&SortBy=" + msEmbySort(sort) + "&StartIndex=" + start.toStr() + "&Limit=" + size.toStr() + "&EnableImageTypes=Primary&ImageTypeLimit=1&EnableUserData=true"
 end function
 
 ' A whole library in as little as marking other titles needs: names, years and TMDB ids.

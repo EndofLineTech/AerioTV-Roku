@@ -63,6 +63,9 @@ sub resetHub()
     m.providerFor = {}
     m.wantContent = false
     m.wantLetter = invalid
+    m.gridAt = 0
+    m.gridFilling = false
+    m.jumpNote = ""
     m.status = {text: ""}
     m.kinds = {active: false}
     m.subs = {active: false}
@@ -137,11 +140,11 @@ sub libraryTests()
     tEqual([m.libraries.movie, m.status.text], [invalid, "Loading..."], "the replaced read's answer is not taken either")
     ' Left between the first answer and the first titles.
     source = {id: "1", offset: 60, page: 1, done: false, buffer: []}
-    m.libraries.movie = {all: [], merge: {seen: {}, sources: [source]}, done: false}
+    m.libraries.movie = {all: [], sort: "", partial: false, merge: {seen: {}, sources: [source]}, done: false}
     showLibrary()
     tEqual([asked("library"), m.status.text], [3, "Loading..."], "it reads on instead of saying there are no movies")
     ' Another tab's page still on its way is not put on this one's shelf.
-    shelf = {all: [msCard({kind: "series", title: "Dark", year: 2017, ratingKey: "9"})], merge: {seen: {}, sources: []}, done: true}
+    shelf = {sort: "", partial: false, all: [msCard({kind: "series", title: "Dark", year: 2017, ratingKey: "9"})], merge: {seen: {}, sources: []}, done: true}
     m.libraries.series = shelf
     m.shelfAge.series = CreateObject("roTimespan")
     late = m.tasks.list

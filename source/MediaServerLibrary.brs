@@ -40,9 +40,63 @@ function msSortCards(cards as object, sortId as string) as object
     return out
 end function
 
-' Only the order A to Z can show a library while it is still loading; the others need all of it.
-function msSortNeedsAll(sortId as string) as boolean
-    return msSortId(sortId) <> "titleAsc"
+' What the grid lists. A library read in year or rating order keeps the merge's order, so its rows
+' never move as more arrive; name orders are put in order here, as the servers' own differ in case
+' and leading articles.
+function msGridOrder(cards as object, sortId as string, merged as boolean) as object
+    id = msSortId(sortId)
+    if merged and id <> "titleAsc" and id <> "titleDesc"
+        out = []
+        out.append(cards)
+        return out
+    end if
+    return msSortCards(cards, id)
+end function
+
+' Plex's name for an order. Ties read A to Z.
+function msPlexSort(sortId as string) as string
+    id = msSortId(sortId)
+    if id = "titleDesc" then return "title:desc"
+    if id = "yearDesc" then return "year:desc,titleSort"
+    if id = "yearAsc" then return "year,titleSort"
+    if id = "ratingDesc" then return "audienceRating:desc,titleSort"
+    return "title"
+end function
+
+' How Emby is asked for an order. Ratings are not read from it, so that order has none.
+function msEmbySort(sortId as string) as string
+    id = msSortId(sortId)
+    if id = "titleDesc" then return "SortName&SortOrder=Descending"
+    if id = "yearDesc" then return "ProductionYear,SortName&SortOrder=Descending"
+    if id = "yearAsc" then return "ProductionYear,SortName&SortOrder=Ascending"
+    return "SortName&SortOrder=Ascending"
+end function
+
+' Whether cards came in the order asked for. A server that does not know an order may send its own
+' without saying so.
+function msInOrder(cards as object, sortId as string) as boolean
+    last = -99999.0
+    for each card in cards
+        rank = msSortRank(card, msSortId(sortId))
+        if rank < last then return false
+        last = rank
+    end for
+    return true
+end function
+
+' Said beside the count when a source could not give the chosen order, or "".
+function msSortNote(sources as object, sortId as string) as string
+    by = "year"
+    if msSortId(sortId) = "ratingDesc" then by = "rating"
+    for each source in sources
+        if source.last = true
+            name = "Plex"
+            if source.id = "playlist" then name = "Playlist"
+            if source.emby = true then name = "Emby"
+            return name + " titles shown A to Z, not by " + by
+        end if
+    end for
+    return ""
 end function
 
 ' "All Movies", "Results" or the picked collection, studio or network, and the count beside it.

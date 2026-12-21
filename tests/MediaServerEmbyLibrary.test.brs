@@ -352,14 +352,14 @@ sub libraryTests()
     source = {id: "lib-movies", emby: true, offset: 0, page: 1, done: false, buffer: []}
     tRoute("GET", "ParentId=lib-movies", 200, {Items: tFixture("emby/movies-page-1").Items, TotalRecordCount: 61})
     freshTask()
-    embyBatch(source, "movie")
+    embyBatch("movie", source, "titleAsc")
     tEqual([source.buffer.count(), source.offset, source.done], [2, 60, false], "more to come")
     tRoute("GET", "StartIndex=60", 200, {Items: tFixture("emby/movies-page-2").Items, TotalRecordCount: 61})
-    embyBatch(source, "movie")
+    embyBatch("movie", source, "titleAsc")
     tEqual([source.buffer.count(), source.done], [1, true], "the last page says so")
     tRoute("GET", "ParentId=lib-movies", 500, invalid)
     source = {id: "lib-movies", emby: true, offset: 0, page: 1, done: false, buffer: []}
-    embyBatch(source, "movie")
+    embyBatch("movie", source, "titleAsc")
     tEqual([source.buffer.count(), source.done], [0, true], "a server that is away ends its part")
     ' Switched-off libraries are not read.
     store = embyStore()
@@ -371,7 +371,7 @@ sub libraryTests()
     tEqual(tRequests("/Views").count(), 1, "read once for the request")
     tEqual(embyIndexPaths("movie"), [], "no film library")
     tEqual(embyIndexPaths("show").count(), 1, "one of shows")
-    tEqual(plexPagePath({id: "4", offset: 60}, "1"), "/library/sections/4/all?type=1&sort=title&includeGuids=1&X-Plex-Container-Start=60&X-Plex-Container-Size=60", "Plex's page, as before")
+    tEqual(plexPagePath("movie", {id: "4", offset: 60}, "titleAsc"), "/library/sections/4/all?type=1&sort=title&includeGuids=1&X-Plex-Container-Start=60&X-Plex-Container-Size=60", "Plex's page, as before")
 end sub
 
 sub indexTests()

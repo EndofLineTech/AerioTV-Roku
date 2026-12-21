@@ -257,50 +257,170 @@ function msSortKey(card as object) as string
     return lcase(msText(card.title))
 end function
 
-' Takes from the sources' buffers in name order until one that has more runs dry.
-' A title already listed gains the other copy instead of appearing twice.
+' Takes from the sources' buffers in the chosen order until one that has more runs dry. Each source
+' sends its titles already in that order; one that cannot (source.last) waits for all the others.
+' A title already listed gains the other copy instead of appearing twice. folded = every source comes
+' in the app's own order of names, so they are compared as the app does.
 function msMergeStep(merge as object, all as object, limit = 60 as integer) as integer
     added = 0
+    sort = msText(merge.sort)
+    if sort = "" then sort = "titleAsc"
+    if merge.held = invalid then merge.held = []
     while added < limit
-        pick = invalid
+        ranked = false
         for each source in merge.sources
-            if source.buffer.count() = 0
-                if not source.done then return added
-            else if pick = invalid
-                pick = source
-            else if msSortKey(source.buffer[0]) < msSortKey(pick.buffer[0])
-                pick = source
+            if source.last <> true and (source.buffer.count() > 0 or not source.done) then ranked = true
+        end for
+        pick = invalid
+        best = invalid
+        for each source in merge.sources
+            if source.last <> true or not ranked
+                if source.buffer.count() = 0
+                    if not source.done then return added
+                else
+                    head = msMergeHead(source, sort, merge.folded = true)
+                    if pick = invalid or msMergeBefore(head, best)
+                        pick = source
+                        best = head
+                    end if
+                end if
             end if
         end for
-        if pick = invalid then return added
-        card = pick.buffer.shift()
-        keys = ["n:" + card.kind + msCleanTitle(card.title) + "|" + card.year.toStr()]
-        if card.tmdbId <> "" then keys.unshift("t:" + card.kind + card.tmdbId)
-        at = invalid
-        for each key in keys
-            if at = invalid
-                at = merge.seen[key]
-                ' The same name under another id is another film.
-                if at <> invalid and card.tmdbId <> "" and all[at].tmdbId <> "" and all[at].tmdbId <> card.tmdbId then at = invalid
-            end if
-        end for
-        if at <> invalid
-            hit = all[at]
-            for each name in ["playlistId", "ratingKey", "tmdbId", "poster"]
-                if hit[name] = "" then hit[name] = card[name]
-            end for
-            msTakeEmbyKey(hit, card)
-            hit.badge = msBadge(hit)
-        else
-            at = all.count()
-            all.push(card)
-            added++
+        if pick = invalid
+            added += msMergeHeld(merge, all, "")
+            return added
         end if
-        for each key in keys
-            merge.seen[key] = at
-        end for
+        card = pick.buffer.shift()
+        pick.rank = best.rank
+        if best.down and merge.folded <> true and msLowerFirst(card)
+            msHoldCard(merge.held, card)
+        else
+            if best.down then added += msMergeHeld(merge, all, msSortKey(card))
+            if msMergePlace(merge, all, card) then added++
+        end if
     end while
     return added
+end function
+
+' Whether the merge has titles left to read or to place.
+function msMergeMore(merge as object) as boolean
+    for each source in merge.sources
+        if source.buffer.count() > 0 or not source.done then return true
+    end for
+    return msArray(merge.held).count() > 0
+end function
+
+' Where a card stands in a year or rating order, smallest first. No year or rating goes last.
+function msSortRank(card as object, sort as string) as float
+    if sort = "yearDesc" and card.year > 0 then return -1.0 * card.year
+    if sort = "yearAsc" and card.year > 0 then return 1.0 * card.year
+    if sort = "ratingDesc" and card.rating > 0 then return -1.0 * card.rating
+    if sort = "titleAsc" or sort = "titleDesc" then return 0.0
+    return 99999.0
+end function
+
+' The source's next card in the merge. A source's rank never goes back: a title its server files
+' under no year stays with the undated ones though its name holds a year.
+function msMergeHead(source as object, sort as string, folded = false as boolean) as object
+    card = source.buffer[0]
+    if source.last = true then return {rank: 99999.0, title: msSortKey(card), down: false}
+    rank = msSortRank(card, sort)
+    if source.rank <> invalid and source.rank > rank then rank = source.rank
+    ' Z to A compares names as they are: servers that file lower-case names after "Z" send them
+    ' first, and compared in lower case one "a" would hold up that whole source.
+    if sort = "titleDesc" and not folded then return {rank: rank, title: msText(card.title), down: true}
+    if sort = "titleDesc" then return {rank: rank, title: msSortKey(card), down: true}
+    return {rank: rank, title: msSortKey(card), down: false}
+end function
+
+function msMergeBefore(a as object, b as object) as boolean
+    if a.rank <> b.rank then return a.rank < b.rank
+    if a.down then return a.title > b.title
+    return a.title < b.title
+end function
+
+' A name whose first character a server may file between "Z" and the accented letters.
+function msLowerFirst(card as object) as boolean
+    title = msText(card.title)
+    if title = "" then return false
+    code = asc(left(title, 1))
+    return code > 90 and code < 123
+end function
+
+' Held cards wait in Z to A order until the merge reaches their place.
+sub msHoldCard(held as object, card as object)
+    at = held.count()
+    key = msSortKey(card)
+    while at > 0
+        if msSortKey(held[at - 1]) >= key then exit while
+        at--
+    end while
+    held.push(card)
+    for i = held.count() - 1 to at + 1 step -1
+        held[i] = held[i - 1]
+    end for
+    held[at] = card
+end sub
+
+' Places the held cards that come before this name.
+function msMergeHeld(merge as object, all as object, key as string) as integer
+    added = 0
+    while merge.held.count() > 0
+        if msSortKey(merge.held[0]) < key then exit while
+        if msMergePlace(merge, all, merge.held.shift()) then added++
+    end while
+    return added
+end function
+
+' Adds a card, or its copy to the title already listed. True when the list grew.
+function msMergePlace(merge as object, all as object, card as object) as boolean
+    keys = ["n:" + card.kind + msCleanTitle(card.title) + "|" + card.year.toStr()]
+    if card.tmdbId <> "" then keys.unshift("t:" + card.kind + card.tmdbId)
+    at = invalid
+    for each key in keys
+        if at = invalid
+            at = merge.seen[key]
+            ' The same name under another id is another film.
+            if at <> invalid and card.tmdbId <> "" and at.tmdbId <> "" and at.tmdbId <> card.tmdbId then at = invalid
+        end if
+    end for
+    grew = at = invalid
+    if grew
+        at = card
+        all.push(card)
+    else
+        hit = at
+        for each name in ["playlistId", "ratingKey", "tmdbId", "poster"]
+            if hit[name] = "" then hit[name] = card[name]
+        end for
+        msTakeEmbyKey(hit, card)
+        hit.badge = msBadge(hit)
+    end if
+    for each key in keys
+        merge.seen[key] = at
+    end for
+    return grew
+end function
+
+' The sources to read next. Only these travel to the task, so a long wait in one is not copied.
+function msDrySources(sources as object) as object
+    out = []
+    for each source in sources
+        if not source.done and source.buffer.count() = 0 then out.push(source)
+    end for
+    return out
+end function
+
+' The sources with the ones just read put back in their places.
+function msFreshSources(sources as object, fresh as object) as object
+    out = []
+    for each source in sources
+        for each entry in fresh
+            if entry.id = source.id then source = entry
+        end for
+        out.push(source)
+    end for
+    return out
 end function
 
 ' The board key a request goes by: "movie:603" or "series:1399".

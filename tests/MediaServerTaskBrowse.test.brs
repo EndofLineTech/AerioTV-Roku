@@ -169,7 +169,7 @@ sub xtreamIndexTests()
         names.push(row[1])
     end for
     tEqual(names, ["Amélie (2001)", "EN - A Christmas Carol (1984)", "Gingerbread Street", "Northern Static"], "each title once, by name")
-    tEqual(stored.rows[0], ["amelie", "Amélie (2001)", 2001, "9002", "", "https://xt.example.test/2.png"], "clean name, year from the name, cover for poster, no TMDB id")
+    tEqual(stored.rows[0], ["amelie", "Amélie (2001)", 2001, "9002", "", "https://xt.example.test/2.png", 0], "clean name, year from the name, cover for poster, no TMDB id")
     tEqual(stored.rows[2][2], 2023, "year from the release date")
     tEqual(stored.rows[3][4], "900102", "TMDB id")
     tEqual(opXtreamIndex({kind: "movie"}), {ok: true, changed: false}, "rebuilt only once a day")
@@ -190,6 +190,32 @@ sub xtreamIndexTests()
     tEqual(xtreamIndexSearch("movie", "!!"), [], "nothing to search for")
     tEqual(cardTitles(xtreamIndexPage("movie", 1, 2)), ["EN - A Christmas Carol (1984)", "Gingerbread Street"], "a page of the index")
     tEqual(xtreamIndexPage("movie", 3, 60).count(), 1, "the last page")
+    tCheck(not xtreamIndexCapped("movie"), "the whole playlist fits")
+    rows = [["a", "A", 2001, "1", "", "", 5.5], ["b", "B", 0, "2", "", "", 0], ["c", "C", 2020, "3", "", "", 9.0], ["d", "D", 2001, "4", "", "", 5.5]]
+    names = {}
+    for each sort in ["titleAsc", "titleDesc", "yearDesc", "yearAsc", "ratingDesc"]
+        names[sort] = ""
+        for each row in xtreamIndexOrder(rows, sort)
+            names[sort] = names[sort] + row[1]
+        end for
+    end for
+    tEqual(names, {titleAsc: "ABCD", titleDesc: "DCBA", yearDesc: "CADB", yearAsc: "ADCB", ratingDesc: "CADB"}, "the index in every order, ties A to Z, no year or rating last")
+    m.xtreamRows = {movie: rows}
+    tCheck(xtreamIndexRated("movie"), "an index with ratings")
+    tEqual(cardTitles(xtreamIndexPage("movie", 0, 2, "ratingDesc")), ["C", "A"], "a page by rating")
+    tEqual(xtreamIndexPage("movie", 0, 1, "ratingDesc")[0].rating, 9.0, "with its rating")
+    source = {id: "playlist", offset: 0, page: 1, done: false, buffer: []}
+    playlistBatch("movie", source, "yearAsc")
+    tEqual(cardTitles(source.buffer), ["A", "D", "C", "B"], "the playlist's batch by year")
+    ' An index kept before ratings were: A to Z, and marked so.
+    m.xtreamRows = {movie: [["a", "A", 2001, "1", "", ""], ["b", "B", 2002, "2", "", ""]]}
+    tCheck(not xtreamIndexRated("movie"), "an index without ratings")
+    source = {id: "playlist", offset: 0, page: 1, done: false, buffer: []}
+    playlistBatch("movie", source, "ratingDesc")
+    playlistBatch("movie", source, "ratingDesc")
+    tCheck(source.last = true, "goes last")
+    tEqual(cardTitles(source.buffer), ["A", "B"], "by name")
+    m.xtreamRows = invalid
     tEqual(xtreamIndexCard("series", ["x", "X", 0, "1", "", ""]).kind, "series", "a series card")
     tEqual(xtreamIndexGet("http://xt.test/none"), invalid, "a failed read")
     tRoute("GET", "action=get_vod_streams", 200, [])
@@ -423,6 +449,29 @@ sub libraryTests()
     tRoute("GET", "/library/sections/1/all", 200, {MediaContainer: {Metadata: []}})
     again = opLibrary({kind: "movie", sources: [plex]})
     tCheck(again.sources[0].done, "an empty batch is the end")
+    ' One source at a time, as the library reads them.
+    source = {id: "1", offset: 0, page: 1, done: false, buffer: []}
+    plexBatch("movie", source, "titleAsc")
+    tCheck(source.done, "Plex has no more")
+    tEqual(plexCardsFrom(invalid), [], "no answer, no cards")
+    tRoute("GET", "/library/sections/1/all", 500, {})
+    source = {id: "1", offset: 0, page: 1, done: false, buffer: []}
+    plexBatch("movie", source, "yearDesc")
+    tCheck(source.done and source.partial, "a Plex page that fails ends the source, and says so")
+    startOver(source)
+    tEqual([source.last, source.offset, source.page], [true, 0, 1], "a source read again A to Z")
+    source = {id: "playlist", offset: 0, page: 1, done: false, buffer: [], category: "Holiday"}
+    playlistBatch("movie", source, "yearDesc")
+    tEqual(m.tJsonUrls[m.tJsonUrls.count() - 1], "http://playlist.test/api/vod/movies/?page_size=60&ordering=-year,name&year_gte=1&page=1&category=Holiday", "newest first, dated titles only, in the category")
+    source = {id: "playlist", offset: 0, page: 1, done: false, buffer: []}
+    playlistYears("movie", source, "yearAsc")
+    tCheck(instr(1, m.tJsonUrls[m.tJsonUrls.count() - 1], "ordering=year,name&year_gte=1") > 0, "oldest first")
+    source = {id: "playlist", offset: 0, page: 1, done: false, buffer: []}
+    playlistRated("movie", source)
+    tCheck(source.buffer.count() > 0 or source.last = true, "by rating")
+    tCheck(playlistPage("movie", {page: 2}, 60, "name").count() > 0, "a page")
+    publishLoaded(200)
+    tEqual(m.top.partial.loaded, 200, "how many are in")
     ' A playlist category lists that category only.
     resetTask(plexStore())
     plexLibraryRoutes()

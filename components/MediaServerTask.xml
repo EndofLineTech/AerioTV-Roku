@@ -28,6 +28,7 @@
   <script type="text/brightscript" uri="pkg:/source/DispatcharrSyncKey.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerLists.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerLibrary.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerLetters.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerWatch.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerTitle.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerArt.brs" />
@@ -36,6 +37,7 @@
   <script type="text/brightscript" uri="pkg:/source/XtreamModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/VodModel.brs" />
   <script type="text/brightscript" uri="MediaXtreamIndex.brs" />
+  <script type="text/brightscript" uri="MediaLetterJump.brs" />
   <script type="text/brightscript" uri="MediaServerArtFetch.brs" />
   <script type="text/brightscript" uri="MediaPlaylistBatch.brs" />
   <script type="text/brightscript" uri="MediaServerHttp.brs" />

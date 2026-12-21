@@ -143,6 +143,29 @@ sub mergeTests()
     msMergeStep(other, out)
     tEqual(out.count(), 2, "the same name under another id is another film")
     tEqual(msMergeStep({seen: {}, sources: [{buffer: [msCard({title: "A"}), msCard({title: "B"})], done: true}]}, [], 1), 1, "a limit per step")
+    ' The parts of a step.
+    tEqual([msSortRank(msCard({year: 2001}), "yearDesc"), msSortRank(msCard({year: 2001}), "yearAsc"), msSortRank(msCard({}), "yearAsc"), msSortRank(msCard({rating: 7.5}), "ratingDesc"), msSortRank(msCard({}), "titleAsc")], [-2001, 2001, 99999, -7.5, 0], "where a card stands")
+    head = msMergeHead({rank: 99999.0, buffer: [msCard({title: "Late (2026)", year: 2026})]}, "yearDesc")
+    tEqual(head.rank, 99999, "a source never goes back")
+    tCheck(msMergeBefore({rank: 1, title: "b", down: false}, {rank: 2, title: "a", down: false}), "by rank first")
+    tCheck(msMergeBefore({rank: 1, title: "b", down: true}, {rank: 1, title: "a", down: true}), "then by name, Z to A")
+    tCheck(msLowerFirst({title: "xXx"}) and not msLowerFirst({title: "XX"}) and not msLowerFirst({title: ""}), "a lower-case name")
+    held = []
+    for each title in ["m", "z", "a", "n"]
+        msHoldCard(held, msCard({title: title, playlistId: title}))
+    end for
+    tEqual([held[0].title, held[1].title, held[2].title, held[3].title], ["z", "n", "m", "a"], "held Z to A")
+    list = []
+    merge = {seen: {}, sources: [], held: held}
+    tEqual(msMergeHeld(merge, list, "n"), 2, "those that come first are placed")
+    tCheck(msMergeMore(merge), "the rest still to come")
+    tEqual(msMergeStep(merge, list), 2, "at the end, all of them")
+    tCheck(not msMergeMore(merge), "nothing more")
+    tCheck(not msMergePlace(merge, list, msCard({title: "z", ratingKey: "9"})), "a copy does not grow the list")
+    dry = {id: "a", done: false, buffer: []}
+    full = {id: "b", done: false, buffer: [1]}
+    tEqual(msDrySources([dry, full, {id: "c", done: true, buffer: []}]), [dry], "only a source that ran dry is read")
+    tEqual(msFreshSources([dry, full], [{id: "a", done: true, buffer: [2]}]), [{id: "a", done: true, buffer: [2]}, full], "and put back in its place")
     tEqual(msSortKey({title: "The Thing"}), "the thing", "the sort key is the lower-case title")
     tEqual(msSortKey({}), "", "no title")
 end sub
@@ -166,8 +189,15 @@ sub sortAndLibraryTests()
     tEqual(msSortId(invalid), "titleAsc", "no order")
     tEqual(msSortId("yearDesc"), "yearDesc", "a known order")
     tEqual(msSortOptions().count(), 5, "five orders")
-    tCheck(not msSortNeedsAll("titleAsc"), "A to Z can show while loading")
-    tCheck(msSortNeedsAll("ratingDesc"), "other orders need everything")
+    tEqual(titles(msGridOrder(cards, "yearDesc", true)), ["b", "A", "c"], "a merged library keeps the merge's order")
+    tEqual(titles(msGridOrder(cards, "yearDesc", false)), ["b", "c", "A"], "a small list is sorted")
+    tEqual(titles(msGridOrder(cards, "titleDesc", true)), ["c", "b", "A"], "names are put in order either way")
+    tEqual([msPlexSort("titleAsc"), msPlexSort("titleDesc"), msPlexSort("yearDesc"), msPlexSort("yearAsc"), msPlexSort("ratingDesc")], ["title", "title:desc", "year:desc,titleSort", "year,titleSort", "audienceRating:desc,titleSort"], "Plex's names for the orders")
+    tCheck(msInOrder([msCard({year: 2020}), msCard({year: 2020}), msCard({year: 1999}), msCard({})], "yearDesc"), "newest first, undated last")
+    tCheck(not msInOrder([msCard({year: 1999}), msCard({year: 2020})], "yearDesc"), "not newest first")
+    tEqual(msSortNote([{id: "1"}, {id: "playlist"}], "ratingDesc"), "", "every source sorted")
+    tEqual(msSortNote([{id: "1"}, {id: "playlist", last: true}], "ratingDesc"), "Playlist titles shown A to Z, not by rating", "the playlist did not")
+    tEqual(msSortNote([{id: "1", last: true}], "yearAsc"), "Plex titles shown A to Z, not by year", "Plex did not")
     tEqual(msLibraryHeading("movie", "", ""), "All Movies", "movies heading")
     tEqual(msLibraryHeading("series", "", ""), "All TV Shows", "shows heading")
     tEqual(msLibraryHeading("movie", "dune", ""), "Results", "search heading")
