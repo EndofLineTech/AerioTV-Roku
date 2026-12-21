@@ -144,7 +144,7 @@ sub applyRefreshedLineup(data as object)
     if m.top.playbackChannel <> invalid then onPlaybackChannel()
 end sub
 
-sub openGuideSetting(kind as string)
+sub openGuideSetting(kind as string, focusGroupId = "" as string)
     if not guideProfileActionAllowed(m.userRole, kind) then return
     items = []
     if kind = "guideSettings"
@@ -203,6 +203,16 @@ sub openGuideSetting(kind as string)
     title = kind
     if titles.doesExist(kind) then title = titles[kind]
     openPicker(title, items, kind)
+    ' Back from a group's Show / hide or Move: land on that group again rather
+    ' than row 0, so repeated moves keep their place in a long list.
+    if focusGroupId <> "" and m.pickerList <> invalid
+        for i = 0 to items.count() - 1
+            if items[i].groupId = focusGroupId
+                m.pickerList.jumpToItem = i
+                exit for
+            end if
+        end for
+    end if
 end sub
 
 function handleGuideSetting(kind as string, item as object) as boolean
@@ -279,7 +289,7 @@ function handleGuideSetting(kind as string, item as object) as boolean
             end if
         end if
         rebuildGuideGroups()
-        openGuideSetting("manageGroups")
+        openGuideSetting("manageGroups", m.editGroup)
     else if kind = "reminders"
         if item.action = "close" then return true
         m.editReminder = item.reminderId

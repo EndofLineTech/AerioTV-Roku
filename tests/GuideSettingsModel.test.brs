@@ -149,7 +149,16 @@ sub main()
     settings.groupSort = "manual"
     settings.groupOrder = ["group:2", "deleted", "group:2"]
     settings.hiddenGroups = []
-    assertEqual(organizedGroups(server, [], settings)[0].id, "group:2", "manual order reconciles deleted groups")
+    manualGroups = organizedGroups(server, [], settings)
+    assertEqual(manualGroups[0].id, "all", "manual order puts a missing All Channels at the top")
+    assertEqual(manualGroups[3].id, "group:2", "manual order reconciles deleted groups")
+    assertEqual(manualGroups[4].id, "group:1", "a group missing from the manual order goes to the bottom")
+    settings.groupOrder = ["group:2", "all"]
+    manualGroups = organizedGroups(server, [], settings)
+    assertEqual(manualGroups[0].id, "favorites", "missing pinned tokens go to the top")
+    assertEqual(manualGroups[2].id, "group:2", "saved order follows the missing pinned tokens")
+    assertEqual(manualGroups[3].id, "all", "an All Channels the user moved stays where they put it")
+    settings.groupOrder = ["group:2", "deleted", "group:2"]
     channels = [{id: "1", uuid: "a", name: "Zoo", number: "2.1", groupId: "1"}, {id: "2", uuid: "b", name: "Alpha", number: "2.2", groupId: "2"}]
     assertEqual(organizedChannels(channels, "group:1", {}, [], [], settings, "Alpha")[0].uuid, "b", "search across groups")
     assertEqual(organizedChannels(channels, "group:1", {}, [], [], settings, "")[0].uuid, "a", "clear restores group")
