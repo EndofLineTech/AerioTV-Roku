@@ -85,6 +85,7 @@ function msWatchEntry(card as object) as object
     for each name in ["kind", "title", "year", "tmdbId", "poster", "ratingKey", "playlistId"]
         entry[name] = card[name]
     end for
+    msTakeEmbyKey(entry, card)
     return entry
 end function
 
@@ -288,6 +289,7 @@ function msMergeStep(merge as object, all as object, limit = 60 as integer) as i
             for each name in ["playlistId", "ratingKey", "tmdbId", "poster"]
                 if hit[name] = "" then hit[name] = card[name]
             end for
+            msTakeEmbyKey(hit, card)
             hit.badge = msBadge(hit)
         else
             at = all.count()

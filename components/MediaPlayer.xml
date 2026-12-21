@@ -8,6 +8,11 @@
   </interface>
   <script type="text/brightscript" uri="pkg:/source/TaskSupport.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerKeys.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerStream.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerWatch.brs" />
+  <script type="text/brightscript" uri="MediaServerPlayback.brs" />
+  <script type="text/brightscript" uri="MediaServerNodes.brs" />
   <script type="text/brightscript" uri="MediaPlayer.brs" />
   <children>
     <Rectangle width="1920" height="1080" color="0x000000FF" />

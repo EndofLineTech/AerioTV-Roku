@@ -91,6 +91,8 @@ sub timeTests()
 end sub
 
 sub flagTests()
+    tEqual(msTextList(["b", 3, "a", "b", " ", invalid, {}]), ["3", "a", "b"], "a list of texts, each once and in order")
+    tEqual(msTextList("a"), [], "not a list")
     tEqual(msFlag(true), true, "flag true")
     tEqual(msFlag(false), false, "flag false")
     tEqual(msFlag("true"), true, "flag text true")

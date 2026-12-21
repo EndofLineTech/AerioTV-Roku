@@ -14,6 +14,11 @@
   <script type="text/brightscript" uri="pkg:/source/DispatcharrModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerKeys.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerEmby.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerStream.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerTogether.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerWatch.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerStore.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerRegistry.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerRules.brs" />
@@ -21,9 +26,12 @@
   <script type="text/brightscript" uri="pkg:/source/MediaServerLibrary.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerTitle.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerArt.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerSetup.brs" />
   <script type="text/brightscript" uri="MediaHub.brs" />
   <script type="text/brightscript" uri="MediaHubCategories.brs" />
   <script type="text/brightscript" uri="MediaHubTitle.brs" />
+  <script type="text/brightscript" uri="MediaServerEmbyHub.brs" />
+  <script type="text/brightscript" uri="MediaServerNodes.brs" />
   <children>
     <Rectangle width="1920" height="1080" color="0x081525FF" />
     <TopNavigation id="kinds" translation="[96,20]" availableWidth="1728" pillWidth="199" labelFontSize="22" />
@@ -58,7 +66,7 @@
       <Poster id="pagePoster" translation="[120,210]" width="300" height="450" loadWidth="300" loadHeight="450" loadDisplayMode="scaleToFit" />
       <Label id="pageMeta" translation="[460,200]" width="700" height="40" font="font:SmallSystemFont" color="0x9EB5C9FF" />
       <LayoutGroup id="pageBadges" translation="[460,252]" layoutDirection="horiz" itemSpacings="[12]" />
-      <Label id="pageText" translation="[460,310]" width="700" height="500" wrap="true" maxLines="14" font="font:SmallSystemFont" color="0xE8F3FAFF" />
+      <Label id="pageText" translation="[460,310]" width="700" height="580" wrap="true" maxLines="17" font="font:SmallSystemFont" color="0xE8F3FAFF" />
       <AerioPillList id="actions" translation="[1250,210]" itemSize="[560,62]" numRows="10" itemSpacing="[0,8]" vertFocusAnimationStyle="floatingFocus" color="0xE8F3FAFF" focusedColor="0x0A1628FF" focusBitmapBlendColor="0x1AC4D8FF" />
       <Label id="pageNote" translation="[460,900]" width="1340" height="60" wrap="true" font="font:SmallSystemFont" color="0xFFB020FF" />
     </Group>

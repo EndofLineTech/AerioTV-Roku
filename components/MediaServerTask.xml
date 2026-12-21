@@ -17,6 +17,10 @@
   <script type="text/brightscript" uri="pkg:/source/RequestGateClient.brs" />
   <script type="text/brightscript" uri="pkg:/source/RequestGateModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerKeys.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerEmby.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerStream.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerTogether.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerStore.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerRegistry.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerRules.brs" />
@@ -35,5 +39,8 @@
   <script type="text/brightscript" uri="MediaServerArtFetch.brs" />
   <script type="text/brightscript" uri="MediaPlaylistBatch.brs" />
   <script type="text/brightscript" uri="MediaServerHttp.brs" />
+  <script type="text/brightscript" uri="MediaServerEmbyTask.brs" />
+  <script type="text/brightscript" uri="MediaServerEmbyLibrary.brs" />
+  <script type="text/brightscript" uri="MediaServerReports.brs" />
   <script type="text/brightscript" uri="MediaServerTask.brs" />
 </component>

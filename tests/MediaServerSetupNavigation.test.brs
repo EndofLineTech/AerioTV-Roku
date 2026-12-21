@@ -5,6 +5,7 @@ sub main()
     offerTests()
     skipTests()
     pinFlowTests()
+    embyTests()
     failureTests()
     foundTests()
     sameAccountTests()
@@ -70,7 +71,7 @@ sub offerTests()
     tCheck(offerMediaServerSetup(), "offered to an adult on a Roku with no server")
     tCheck(msHousehold().setupOffered = true, "only once per Roku")
     tEqual(dialog().title, "Movies and TV from your own servers", "the intro")
-    tEqual(dialog().buttons, ["Sign In to Plex", "Skip for Now"], "sign in or skip")
+    tEqual(dialog().buttons, ["Sign In to Plex", "Sign In to Emby", "Skip for Now"], "sign in to either, or skip")
     tCheck(dialog().focused, "focused")
     tCheck(m.top.dialog.isSameNode(dialog()), "shown")
     tEqual(dialog().observers, {buttonSelected: "onMediaSetupChoice", wasClosed: "onMediaSetupClosed"}, "its buttons are heard")
@@ -81,6 +82,9 @@ sub offerTests()
     tCheck(offerMediaServerSetup(), "offered to finish on the household's server")
     tEqual(dialog().title, "Sign in to finish", "finish")
     tCheck(instr(1, dialog().message, "Basement") > 0, "naming the server")
+    tEqual(dialog().buttons, ["Sign In to Plex", "Skip for Now"], "which is Plex's")
+    choose(1)
+    tEqual(m.msSetup, invalid, "so its second button skips")
 end sub
 
 sub skipTests()
@@ -95,7 +99,7 @@ sub skipTests()
     resetScene()
     offerMediaServerSetup()
     first = dialog()
-    choose(1)
+    choose(2)
     tEqual(m.msSetup, invalid, "Skip for Now ends the step")
     tEqual(m.msSetupDialog, invalid, "the dialog goes")
     tCheck(first.close, "closed")
@@ -147,6 +151,90 @@ sub pinFlowTests()
     answer({op: "seerrSignIn", ok: true})
     tEqual(m.msSetup.phase, "same", "two adults are asked about accounts")
     tEqual(dialog().buttons, ["Same Account", "Each Profile Signs In"], "same or each")
+end sub
+
+sub stopPlayback()
+end sub
+
+function connectionStoreEntry(store as dynamic, id as dynamic) as dynamic
+    return invalid
+end function
+
+function vodState(value as dynamic) as object
+    return []
+end function
+
+' What the settings page needs of the app around it.
+sub sceneWithHub()
+    hub = msNewNode("MediaHub")
+    m.top.hub = hub
+    m.top.findNode = function(id as string) as dynamic
+        return m.hub
+    end function
+    m.guide = {}
+    m.screen = {}
+    m.mediaHub = invalid
+    m.accountPreferences = {vod: invalid}
+    m.registry = {read: function(key as string) as dynamic
+        return ""
+    end function}
+    m.capabilities = {movies: "allowed", series: "allowed"}
+    m.connectionStore = {}
+    m.selectedConnectionId = ""
+    m.apiKey = "fake-playlist-key"
+end sub
+
+sub embyTests()
+    resetScene()
+    offerMediaServerSetup()
+    choose(1)
+    tEqual(m.msSetup.phase, "embyPin", "signing in to Emby")
+    tEqual(m.msSetupTask.request, {op: "embyPin"}, "a code is asked for first")
+    tEqual(dialog().buttons, ["Enter Server Address", "Cancel"], "typing is the other way")
+    answer({op: "embyPin", ok: true, pin: {code: "48213", deviceId: "client-1"}})
+    tEqual(dialog().message, "On a phone or computer, go to emby.media/pin and enter this code: 48213", "the code")
+    code = m.msSetupTask
+    onMediaSetupTick()
+    onMediaSetupTick()
+    tCheck(m.msSetupTask.isSameNode(code), "not asked too soon")
+    onMediaSetupTick()
+    tEqual(m.msSetupTask.request, {op: "embyPinCheck", pin: {code: "48213", deviceId: "client-1"}}, "asked every six seconds")
+    answer({op: "embyPinCheck", ok: false, message: ""})
+    tEqual(m.msSetup.phase, "embyPin", "still waiting")
+    answer({op: "embyPinCheck", ok: true, servers: [{name: "Home Emby"}, {name: "Cabin"}], userId: "c7"})
+    tEqual(dialog().buttons, ["Home Emby", "Cabin", "Cancel"], "several servers to pick from")
+    tEqual(m.msSetupClock.control, "stop", "the code is done")
+    choose(1)
+    tEqual(m.msSetupTask.request, {op: "embyJoin", server: {name: "Cabin"}, userId: "c7"}, "the one picked")
+    answer({op: "embyJoin", ok: true, name: "Cabin"})
+    tCheck(instr(1, dialog().message, "Emby: Cabin") = 1, "set up")
+    choose(0)
+    tEqual(m.msSetup, invalid, "done")
+    ' Only one server joins on its own; a code that ran out says so.
+    resetScene()
+    offerMediaServerSetup()
+    choose(1)
+    onMediaSetupEmby("embyPinCheck", {op: "embyPinCheck", ok: false, message: "That code expired. Start again for a new one."})
+    tEqual([m.msSetup.phase, dialog().buttons.count()], ["failed", 1], "expired")
+    choose(0)
+    tEqual(m.msSetup, invalid, "Done ends the step")
+    resetScene()
+    offerMediaServerSetup()
+    choose(1)
+    answer({op: "embyPin", ok: false, message: "Could not reach Emby Connect."})
+    tEqual(m.msSetup.phase, "failed", "no code")
+    resetScene()
+    offerMediaServerSetup()
+    choose(1)
+    answer({op: "embyPin", ok: true, pin: {code: "1", deviceId: "d"}})
+    choose(1)
+    tEqual(m.msSetup, invalid, "Cancel ends the step")
+    resetScene()
+    offerMediaServerSetup()
+    sceneWithHub()
+    choose(1)
+    choose(0)
+    tEqual([m.msSetup, m.mediaHub.config.open], [invalid, "emby"], "an address is typed in Settings, where the sign-in opens")
 end sub
 
 sub failureTests()

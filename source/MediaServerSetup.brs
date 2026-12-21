@@ -10,15 +10,19 @@ function msSetupStep(role as string, configured as boolean, offered as boolean, 
 end function
 
 function msSetupCopy(stepName as string, serverName as string) as object
-    buttons = ["Sign In to Plex", "Skip for Now"]
     if stepName = "finish"
+        buttons = ["Sign In to Plex", "Skip for Now"]
         return {title: "Sign in to finish", message: "Your home uses Plex on " + serverName + ". Sign in to finish.", buttons: buttons}
     end if
-    return {title: "Movies and TV from your own servers", message: "Sign in to Plex to browse and play your libraries here, and to request what you don't have yet. You can also do this later in Settings.", buttons: buttons}
+    return {title: "Movies and TV from your own servers", message: "Sign in to Plex or Emby to watch your own libraries next to your playlist, and to request movies and shows. You can do this later in Settings.", buttons: ["Sign In to Plex", "Sign In to Emby", "Skip for Now"]}
 end function
 
 function msSetupPinText(code as string) as string
     return "On a phone or computer, go to plex.tv/link and enter " + code
+end function
+
+function msEmbyCodeText(code as string) as string
+    return "On a phone or computer, go to emby.media/pin and enter this code: " + code
 end function
 
 function msSetupFoundCopy(serverName as string, seerrUrl as string) as object

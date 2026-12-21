@@ -114,6 +114,7 @@
   <script type="text/brightscript" uri="pkg:/source/VodPlaybackSupport.brs" />
   <script type="text/brightscript" uri="MediaNavigation.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerKeys.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerStore.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerRegistry.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerWatch.brs" />
@@ -121,6 +122,7 @@
   <script type="text/brightscript" uri="pkg:/source/MediaServerLists.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerSetup.brs" />
   <script type="text/brightscript" uri="MediaServerNavigation.brs" />
+  <script type="text/brightscript" uri="MediaServerPlayback.brs" />
   <script type="text/brightscript" uri="MediaServerSetupNavigation.brs" />
   <script type="text/brightscript" uri="MediaServerNodes.brs" />
   <script type="text/brightscript" uri="VodDeepLinkNavigation.brs" />

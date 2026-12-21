@@ -1,5 +1,6 @@
 ' The optional last step of setup: "Movies and TV from your own servers". One Plex sign-in, the
-' server picked for you, and the request server found without typing. Skip for Now always works.
+' server picked for you, and the request server found without typing; or Emby, with an Emby Connect
+' code. Skip for Now always works.
 
 ' Shown once per Roku, after phone setup's profiles. Returns false when there is nothing to show.
 function offerMediaServerSetup() as boolean
@@ -9,7 +10,7 @@ function offerMediaServerSetup() as boolean
     stepName = msSetupStep(currentUserSettingsRole(), msConfigured(), household.setupOffered = true, msText(household.serverName))
     if stepName = "skip" then return false
     msHouseholdWrite({setupOffered: true})
-    m.msSetup = {phase: "intro"}
+    m.msSetup = {phase: "intro", emby: stepName = "offer"}
     copy = msSetupCopy(stepName, msText(household.serverName))
     showMediaSetupDialog(copy.title, copy.message, copy.buttons)
     return true
@@ -50,9 +51,21 @@ sub onMediaSetupChoice(event as object)
             m.msSetup.phase = "pin"
             showMediaSetupDialog("Sign in to Plex", "Contacting Plex...", ["Cancel"])
             runMediaSetupTask({op: "pinCreate"})
+        else if index = 1 and m.msSetup.emby
+            m.msSetup.phase = "embyPin"
+            showMediaSetupDialog("Sign in to Emby", "Contacting Emby Connect...", ["Enter Server Address", "Cancel"])
+            runMediaSetupTask({op: "embyPin"})
         else
             finishMediaServerSetup()
         end if
+    else if phase = "embyPin" and index = 0
+        ' Typing an address, finding a server at home and picking a user are Settings' own screens.
+        finishMediaServerSetup()
+        openMediaHub("movie", "emby")
+    else if phase = "embyServers" and index < m.msSetup.servers.count()
+        m.msSetup.phase = "embyJoin"
+        showMediaSetupDialog("Sign in to Emby", "Connecting...", ["Cancel"])
+        runMediaSetupTask({op: "embyJoin", server: m.msSetup.servers[index], userId: m.msSetup.connectUser})
     else if phase = "found"
         if index = 0 and m.msSetup.seerrUrl <> ""
             m.msSetup.phase = "seerr"
@@ -96,7 +109,9 @@ sub onMediaSetupResult(event as object)
     if m.msSetup = invalid then return
     result = event.getData()
     op = result.op
-    if op = "pinCreate"
+    if left(op, 4) = "emby"
+        onMediaSetupEmby(op, result)
+    else if op = "pinCreate"
         if not result.ok
             showMediaSetupDialog("Sign in to Plex", result.message + " You can sign in later in Settings.", ["Done"])
             m.msSetup.phase = "failed"
@@ -129,6 +144,42 @@ sub onMediaSetupResult(event as object)
     else if op = "seerrSignIn"
         if not result.ok then showNotice(result.message + " You can add it later in Settings.")
         askMediaSetupSameAccount()
+    end if
+end sub
+
+' Emby's side of the step. A request server is added later in Settings, since signing in to it with
+' Emby takes the Emby password.
+sub onMediaSetupEmby(op as string, result as object)
+    if op = "embyPin" and result.ok
+        m.msSetup.embyPin = result.pin
+        m.msSetup.tries = 0
+        showMediaSetupDialog("Sign in to Emby", msEmbyCodeText(result.pin.code), ["Enter Server Address", "Cancel"])
+        startMediaSetupClock()
+        return
+    end if
+    ' No message means nobody has entered the code yet.
+    if not result.ok and msText(result.message) = "" then return
+    stopMediaSetupClock()
+    if not result.ok
+        m.msSetup.phase = "failed"
+        showMediaSetupDialog("Sign in to Emby", result.message + " You can sign in later in Settings.", ["Done"])
+    else if type(result.servers) = "roArray"
+        m.msSetup.phase = "embyServers"
+        m.msSetup.connectUser = msText(result.userId)
+        m.msSetup.servers = []
+        buttons = []
+        for each server in result.servers
+            ' As many as the dialog has room for; Settings lists them all.
+            if buttons.count() < 5
+                m.msSetup.servers.push(server)
+                buttons.push(server.name)
+            end if
+        end for
+        buttons.push("Cancel")
+        showMediaSetupDialog("Sign in to Emby", "Choose a server", buttons)
+    else
+        m.msSetup.phase = "done"
+        showMediaSetupDialog("You're set up", "Emby: " + msText(result.name) + chr(10) + "You can add a request server later in Settings.", ["Done"])
     end if
 end sub
 
@@ -165,7 +216,7 @@ sub stopMediaSetupClock()
 end sub
 
 sub onMediaSetupTick()
-    if m.msSetup = invalid or m.msSetup.pin = invalid then stopMediaSetupClock() : return
+    if m.msSetup = invalid or (m.msSetup.pin = invalid and m.msSetup.embyPin = invalid) then stopMediaSetupClock() : return
     m.msSetup.tries++
     ' Plex codes last about fifteen minutes.
     if m.msSetup.tries > 450
@@ -174,6 +225,11 @@ sub onMediaSetupTick()
         return
     end if
     if m.msSetupTask <> invalid and m.msSetupTask.state = "run" then return
+    if m.msSetup.embyPin <> invalid
+        ' Emby asks for about five seconds between checks; the clock ticks every two.
+        if m.msSetup.tries mod 3 = 0 then runMediaSetupTask({op: "embyPinCheck", pin: m.msSetup.embyPin})
+        return
+    end if
     runMediaSetupTask({op: "pinCheck", pin: m.msSetup.pin})
 end sub
 

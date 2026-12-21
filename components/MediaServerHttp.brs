@@ -3,41 +3,102 @@
 ' and run every op in MediaServerTask.brs against canned answers.
 
 function msHttp(method as string, url as string, headers as object, body = "" as string, timeoutMs = 12000 as integer) as object
-    failed = {status: 0, data: invalid, headers: [], body: ""}
-    if m.top.cancelRequested then return failed
+    return msHttpAll([{method: method, url: url, headers: headers, body: body}], timeoutMs)[0]
+end function
+
+' Several requests at once, so a slow server never holds up another one's answer. Each job is
+' {method, url, headers, body}; the answers come back in the same order, status 0 for one that
+' failed, ran out of time or was cancelled.
+function msHttpAll(jobs as object, timeoutMs = 12000 as integer) as object
+    answers = []
+    for i = 0 to jobs.count() - 1
+        answers.push({status: 0, data: invalid, headers: [], body: ""})
+    end for
+    if m.top.cancelRequested then return answers
     port = CreateObject("roMessagePort")
+    pending = {}
+    for i = 0 to jobs.count() - 1
+        transfer = msTransfer(jobs[i], port)
+        if transfer <> invalid then pending[transfer.getIdentity().toStr()] = {index: i, transfer: transfer}
+    end for
+    clock = CreateObject("roTimespan")
+    clock.mark()
+    while pending.count() > 0 and clock.totalMilliseconds() < timeoutMs and not m.top.cancelRequested
+        event = wait(200, port)
+        if type(event) = "roUrlEvent" and event.getInt() = 1
+            id = event.getSourceIdentity().toStr()
+            entry = pending[id]
+            if entry <> invalid
+                pending.delete(id)
+                text = event.getString()
+                data = invalid
+                first = left(text.trim(), 1)
+                if first = "{" or first = "[" then data = ParseJson(text)
+                answers[entry.index] = {status: event.getResponseCode(), data: data, headers: event.getResponseHeadersArray(), body: text}
+            end if
+        end if
+    end while
+    for each id in pending
+        pending[id].transfer.asyncCancel()
+    end for
+    return answers
+end function
+
+' One request on its way, or invalid when it could not start.
+function msTransfer(job as object, port as object) as dynamic
     transfer = CreateObject("roUrlTransfer")
     transfer.setMessagePort(port)
-    transfer.setUrl(url)
-    if lcase(left(url, 8)) = "https://"
+    transfer.setUrl(job.url)
+    if lcase(left(job.url, 8)) = "https://"
         transfer.setCertificatesFile("common:/certs/ca-bundle.crt")
         transfer.initClientCertificates()
     end if
-    transfer.setHeaders(headers)
+    transfer.setHeaders(job.headers)
     transfer.retainBodyOnError(true)
     transfer.enableEncodings(true)
-    started = false
-    if method = "POST" or method = "PUT"
-        transfer.setRequest(method)
-        started = transfer.asyncPostFromString(body)
+    if job.method = "POST" or job.method = "PUT"
+        transfer.setRequest(job.method)
+        started = transfer.asyncPostFromString(msText(job.body))
     else
+        if job.method = "DELETE" then transfer.setRequest("DELETE")
         started = transfer.asyncGetToString()
     end if
-    if not started then return failed
-    clock = CreateObject("roTimespan")
-    clock.mark()
-    while clock.totalMilliseconds() < timeoutMs and not m.top.cancelRequested
-        event = wait(200, port)
-        if type(event) = "roUrlEvent" and event.getInt() = 1
-            text = event.getString()
-            data = invalid
-            first = left(text.trim(), 1)
-            if first = "{" or first = "[" then data = ParseJson(text)
-            return {status: event.getResponseCode(), data: data, headers: event.getResponseHeadersArray(), body: text}
-        end if
-    end while
-    transfer.asyncCancel()
-    return failed
+    if not started then return invalid
+    return transfer
+end function
+
+' This app's version, which Emby lists beside the device.
+function msAppVersion() as string
+    return CreateObject("roAppInfo").getVersion()
+end function
+
+' What answers "who is EmbyServer?" on the home network, asked the way Emby's own apps ask it. Empty
+' when nothing does, or when this network does not pass broadcasts on.
+function msEmbyReplies(timeoutMs as integer) as object
+    out = []
+    socket = CreateObject("roDatagramSocket")
+    if socket = invalid then return out
+    port = CreateObject("roMessagePort")
+    socket.setMessagePort(port)
+    everyone = CreateObject("roSocketAddress")
+    if not everyone.setAddress("255.255.255.255:7359") or not socket.setBroadcast(true) or not socket.setSendToAddress(everyone)
+        socket.close()
+        return out
+    end if
+    socket.notifyReadable(true)
+    if socket.sendStr("who is EmbyServer?") > 0
+        clock = CreateObject("roTimespan")
+        clock.mark()
+        while clock.totalMilliseconds() < timeoutMs and out.count() < 24 and not m.top.cancelRequested
+            event = wait(100, port)
+            if type(event) = "roSocketEvent" and socket.isReadable()
+                text = socket.receiveStr(4096)
+                if text <> "" then out.push(text)
+            end if
+        end while
+    end if
+    socket.close()
+    return out
 end function
 
 ' Tries every address at once, so a shared server that never answers costs no extra time.

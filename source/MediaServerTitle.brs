@@ -173,7 +173,8 @@ end function
 ' The card shown where Request was, while a request is on its way. Invalid when there is none.
 function msStatusCard(card as object) as dynamic
     status = msNumber(card.status)
-    if msText(card.ratingKey) <> "" and status <> 3 then return invalid
+    if msHasCopy(card) and status <> 3 then return invalid
+    server = msRequestsName()
     if status = 3 and msTrue(card.downloading)
         note = ""
         if msNumber(card.percent) >= 0 then note = msNumber(card.percent).toStr() + "%"
@@ -181,10 +182,10 @@ function msStatusCard(card as object) as dynamic
             if note <> "" then note = note + ", "
             note = note + "about " + msEtaText(msNumber(card.minutesLeft)) + " left"
         end if
-        return {title: "Downloading to Plex", note: note, percent: msNumber(card.percent)}
+        return {title: "Downloading to " + server, note: note, percent: msNumber(card.percent)}
     end if
-    if status = 2 or status = 3 then return {title: "Requested for Plex", note: "Waiting to be picked up", percent: -1}
-    if status = 5 and msText(card.ratingKey) = "" then return {title: "Ready on Plex", note: "It shows up here once Plex has read it in", percent: -1}
+    if status = 2 or status = 3 then return {title: "Requested for " + server, note: "Waiting to be picked up", percent: -1}
+    if status = 5 and not msHasCopy(card) then return {title: "Ready on " + server, note: "It shows up here once " + server + " has read it in", percent: -1}
     return invalid
 end function
 

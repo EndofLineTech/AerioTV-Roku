@@ -7,6 +7,7 @@
     <field id="height" type="float" />
   </interface>
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerKeys.brs" />
   <script type="text/brightscript" uri="MediaCard.brs" />
   <children>
     <!-- Focus: a ring in the accent around the poster, as on the other AerioTV apps. -->

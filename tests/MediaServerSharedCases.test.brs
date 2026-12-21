@@ -8,6 +8,7 @@ sub main()
     titleCases()
     syncReadCases()
     syncMergeCases()
+    syncEmbyCases()
     syncAccountCases()
     tDone("MediaServerSharedCases")
 end sub
@@ -54,11 +55,12 @@ sub titleCases()
 end sub
 
 ' What this Roku reads from the household setup: msSyncedSetup, which opAdoptAccount uses. It does
-' not read the library list, ready notices or playlist watch setting from sync, so those are skipped.
+' not read the Plex library list, ready notices or playlist watch setting from sync, so those are
+' skipped.
 function syncReadMatches(doc as dynamic, expect as object) as object
     setup = msSyncedSetup(doc)
     mismatches = []
-    for each field in ["plexServerId", "plexServerName", "seerrUrl", "perProfile"]
+    for each field in ["plexServerId", "plexServerName", "seerrUrl", "perProfile", "embyServerId", "embyServerName", "embyLibraries", "seerrKind"]
         if expect.doesExist(field) and tText(setup[field]) <> tText(expect[field]) then mismatches.push(field + " expected " + tText(expect[field]) + ", got " + tText(setup[field]))
     end for
     return mismatches
@@ -79,8 +81,29 @@ end sub
 ' comparing changedAt, epoch milliseconds past 32 bits. So each part is picked here by msTime, the
 ' newer change winning, and the result read as above.
 sub syncMergeCases()
+    syncMerges(tFixture("sync-cases").merges)
+end sub
+
+' The Emby part and which account the request server uses, both in parts older apps skip.
+sub syncEmbyCases()
     data = tFixture("sync-cases")
-    for each entry in data.merges
+    tCheck(data.emby.count() >= 7, "Emby cases are all there")
+    tEqual(tFixture("emby/views").Items.count() > 0, true, "Emby's recorded answers are readable")
+    merges = []
+    for each entry in data.emby
+        if entry.doc = invalid
+            merges.push(entry)
+        else
+            mismatches = syncReadMatches(entry.doc, entry.expect)
+            sharedCase(entry.name, mismatches.count() = 0, mismatches.join("; "))
+        end if
+    end for
+    tCheck(merges.count() > 0, "and one of them is a merge")
+    syncMerges(merges)
+end sub
+
+sub syncMerges(entries as object)
+    for each entry in entries
         for each order in [[entry.a, entry.b], [entry.b, entry.a]]
             merged = {}
             for each doc in order

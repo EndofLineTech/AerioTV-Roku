@@ -9,7 +9,30 @@ sub main()
     promptTests()
     applyToAllTests()
     artCacheTests()
+    signOutTests()
     tDone("MediaServerStore")
+end sub
+
+sub signOutTests()
+    emby = {id: "8d3c", address: "http://emby.test:8096", token: "t", userId: "u"}
+    tEqual(msNoSeerr(), {seerrUrl: "", seerrCookie: "", seerrLocal: "", seerrKind: invalid}, "no request server")
+    ' A Plex home signs out as it always did.
+    plex = {plexToken: "t", watchlist: [1]}
+    changes = msSignOutChanges(plex, "Plex", 0)
+    tEqual([changes.plexToken, changes.serverUri, changes.seerrCookie, changes.watchlist, changes.board], ["", "", "", [], {}], "everything goes")
+    ' With Emby staying, its request server and the lists stay too.
+    changes = msSignOutChanges({plexToken: "t", emby: emby, seerrKind: "Emby"}, "Plex", 0)
+    tCheck(not changes.doesExist("seerrUrl") and not changes.doesExist("watchlist") and not changes.doesExist("emby"), "only Plex goes")
+    changes = msSignOutChanges({plexToken: "", emby: emby}, "Emby", 5)
+    tEqual([changes.embyAt, changes.doesExist("seerrUrl"), changes.watchlist], [5, false, []], "a request server signed in with Plex stays")
+    tCheck(msSeerrViaEmby({plexToken: "", emby: emby}), "Emby alone signs in to requests")
+    tCheck(not msSeerrViaEmby({plexToken: "t", emby: emby}) and not msSeerrViaEmby({plexToken: ""}), "not beside Plex, nor without it")
+    ' A profile that signed in to Emby from the card keeps its own sign-in.
+    tRegistryReset()
+    msStoreOwner("alice")
+    msStoreOwnAccount({pendingOwn: true, emby: emby})
+    msDropUnfinishedSignIn()
+    tEqual(msStoreSection(), msOwnSection(), "it finished")
 end sub
 
 sub readWriteTests()

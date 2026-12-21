@@ -211,20 +211,28 @@ sub pickCategory(name as string)
     showLibrary()
 end sub
 
-' Plex's titles stay linked inside a group: its index is read once per tab.
+' The media servers' titles stay linked inside a group: their index is read once per tab.
 sub askForPlexIndex()
-    if not msHasPlex(m.store) or m.plexIndex[m.kind] <> invalid then return
+    if not msHasServer(m.store) or m.plexIndex[m.kind] <> invalid then return
     runTask("pidx", {op: "plexIndex", kind: m.kind})
 end sub
 
 sub onPlexIndex(result as object)
     if not result.ok then return
-    m.plexIndex[result.kind] = result.index
+    m.plexIndex[result.kind] = {plex: result.index, emby: result.embyIndex}
     shelf = m.libraries[result.kind]
     if result.kind = m.kind and m.sub = "library" and shelf <> invalid and categoryNow() <> ""
-        if msPlexLink(shelf.all, result.index) > 0 then drawGrid(shelf.all)
+        if linkCopies(shelf.all, m.plexIndex[result.kind]) > 0 then drawGrid(shelf.all)
     end if
 end sub
+
+' Links playlist titles to their copies on each server; returns how many were.
+function linkCopies(cards as object, index as object) as integer
+    linked = 0
+    if index.plex <> invalid then linked += msPlexLink(cards, index.plex)
+    if index.emby <> invalid then linked += msPlexLink(cards, index.emby, "embyKey")
+    return linked
+end function
 
 ' ---- The header's buttons ----
 
@@ -384,7 +392,13 @@ end sub
 sub onPickerPicked()
     item = m.pickerItems[m.categoryList.itemSelected]
     if item = invalid then return
-    if m.pickerMode = "sort"
+    if left(m.pickerMode, 4) = "emby"
+        ' The search for servers is still running; the line only says so.
+        if item.id = "looking" then return
+        mode = m.pickerMode
+        closeCategoryPicker()
+        onEmbyPicked(mode, item)
+    else if m.pickerMode = "sort"
         closeCategoryPicker()
         m.store = msStoreWrite({libSort: mapWith(m.store.libSort, m.kind, item.id)})
         if m.query = "" and m.listCard = invalid then showLibrary() else drawGrid(m.listCards)
@@ -473,7 +487,7 @@ sub onCardOption(item as object)
         if hiddenTitles().count() = 0 and hiddenShown() then m.hiddenView[m.kind] = false
         if m.sub = "foryou" then drawRows() else drawGrid(currentGridSource())
     else if item.id = "removeContinue"
-        runTask("mark", {op: "plexMark", mark: "removeContinue", ratingKey: card.ratingKey})
+        runTask("mark", msMarkRequest("removeContinue", msCardKeys(card), msText(card.embyKey)))
     else if item.id = "clearProgress"
         ' A playlist title's place is this Roku's own: the scene clears it, and the shelf drops it now.
         if m.clearedProgress = invalid then m.clearedProgress = {}

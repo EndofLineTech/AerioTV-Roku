@@ -151,9 +151,9 @@ function msMatchCacheKey(card as object) as string
     return card.kind + "|" + card.key
 end function
 
-' ---- Plex titles linked to the playlist's ----
+' ---- A server's titles linked to the playlist's ----
 
-' A compact index of a Plex library: TMDB id or name and year to rating key.
+' A compact index of a server's library: TMDB id or name and year to its key.
 function msPlexIndex(items as object) as object
     index = {byId: {}, byName: {}}
     for each item in items
@@ -165,9 +165,9 @@ function msPlexIndex(items as object) as object
     return index
 end function
 
-' Marks each card Plex has too. Returns how many changed. A name the cards themselves give two
-' different TMDB ids is two films, so it pairs only by id.
-function msPlexLink(cards as object, index as object) as integer
+' Marks each card the index's server has too, in that server's own field. Returns how many changed.
+' A name the cards themselves give two different TMDB ids is two films, so it pairs only by id.
+function msPlexLink(cards as object, index as object, field = "ratingKey" as string) as integer
     changed = 0
     ids = {}
     for each card in cards
@@ -181,7 +181,7 @@ function msPlexLink(cards as object, index as object) as integer
         end if
     end for
     for each card in cards
-        if card.ratingKey = ""
+        if msText(card[field]) = ""
             key = invalid
             if card.tmdbId <> "" then key = index.byId[card.tmdbId]
             if key = invalid and card.year > 0
@@ -193,7 +193,7 @@ function msPlexLink(cards as object, index as object) as integer
                 end if
             end if
             if key <> invalid
-                card.ratingKey = key
+                card[field] = key
                 card.badge = msBadge(card)
                 changed++
             end if
@@ -218,8 +218,8 @@ function msRequestNote(requestStatus as integer, card as object) as string
         return note
     end if
     if status = 5 or status = 4
-        if msText(card.ratingKey) <> "" then return "Ready"
-        return "Not in Plex yet"
+        if msHasCopy(card) then return "Ready"
+        return "Not in " + msRequestsName() + " yet"
     end if
     return "Searching"
 end function
@@ -285,7 +285,9 @@ end function
 ' ---- Hidden titles ----
 
 function msHiddenEntry(card as object) as object
-    return {key: card.key, kind: card.kind, title: card.title, year: card.year, tmdbId: card.tmdbId, ratingKey: card.ratingKey, playlistId: card.playlistId, poster: card.poster}
+    entry = {key: card.key, kind: card.kind, title: card.title, year: card.year, tmdbId: card.tmdbId, ratingKey: card.ratingKey, playlistId: card.playlistId, poster: card.poster}
+    msTakeEmbyKey(entry, card)
+    return entry
 end function
 
 function msHiddenIndex(list as object, card as object) as integer

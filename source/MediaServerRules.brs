@@ -15,12 +15,23 @@ function msPlaybackBusy(states as object) as boolean
     return false
 end function
 
-' True when a card on a row has nothing yet saying it is on Plex and could be matched to the
-' library, by TMDB id or by name and year. With none, the whole-library read is skipped.
-function msRowsNeedPlexMatch(rows as object) as boolean
+' Whether a title answers a search: every word asked for is in its name. For a server that may give
+' back more than it was asked for.
+function msNamedLike(title as string, query as string) as boolean
+    name = msCleanTitle(title)
+    for each typed in query.split(" ")
+        word = msCleanTitle(typed)
+        if word <> "" and instr(1, name, word) = 0 then return false
+    end for
+    return true
+end function
+
+' True when a card on a row has nothing yet saying it is on the server that field is for and could
+' be matched to its library, by TMDB id or by name and year. With none, the library read is skipped.
+function msRowsNeedPlexMatch(rows as object, field = "ratingKey" as string) as boolean
     for each row in rows
         for each card in row.cards
-            if msText(card.ratingKey) = "" and (msText(card.tmdbId) <> "" or msNumber(card.year) > 0) then return true
+            if msText(card[field]) = "" and (msText(card.tmdbId) <> "" or msNumber(card.year) > 0) then return true
         end for
     end for
     return false

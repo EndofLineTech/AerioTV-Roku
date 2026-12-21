@@ -5,31 +5,39 @@ import { join } from 'node:path';
 
 // The media server (Plex and request server) suites: each loads only what it tests, the shared
 // checks, and fakes for the device-only seams (registry, network, files, nodes).
-const mediaModel = ['source/MediaServerModel.brs', 'source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'];
+const mediaModel = ['source/MediaServerModel.brs', 'source/MediaServerKeys.brs', 'source/MediaServerEmby.brs', 'source/MediaServerStream.brs', 'source/MediaServerTogether.brs', 'source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'];
 const mediaSupport = ['source/DispatcharrModel.brs', 'tests/support/MediaServerTestSupport.brs', 'tests/support/MediaServerFakeRegistry.brs'];
-const mediaTask = ['source/TaskSupport.brs', 'source/DispatcharrSyncKey.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaXtreamIndex.brs', 'components/MediaServerArtFetch.brs', 'components/MediaPlaylistBatch.brs', 'tests/support/MediaServerFakeHttp.brs'];
-const mediaNavigation = ['source/TaskSupport.brs', 'components/VodDeepLinkNavigation.brs', 'components/MediaServerNavigation.brs', 'components/MediaServerSetupNavigation.brs', 'tests/support/MediaServerFakeNodes.brs'];
+const mediaTask = ['source/TaskSupport.brs', 'source/DispatcharrSyncKey.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaServerEmbyTask.brs', 'components/MediaServerEmbyLibrary.brs', 'components/MediaServerReports.brs', 'components/MediaXtreamIndex.brs', 'components/MediaServerArtFetch.brs', 'components/MediaPlaylistBatch.brs', 'tests/support/MediaServerFakeHttp.brs'];
+const mediaNavigation = ['source/TaskSupport.brs', 'components/VodDeepLinkNavigation.brs', 'components/MediaServerNavigation.brs', 'components/MediaServerSetupNavigation.brs', 'components/MediaServerPlayback.brs', 'tests/support/MediaServerFakeNodes.brs'];
 const mediaSuites = {
   MediaServerPrimitives: [],
   MediaServerParsers: [],
   MediaServerSharedCases: [],
   MediaServerStore: [],
+  MediaServerSeveral: [],
+  MediaServerEmby: [],
   MediaServerWatch: [],
   MediaServerCatalog: [],
   MediaServerTask: mediaTask,
   MediaServerTaskBrowse: mediaTask,
+  MediaServerEmbyTask: mediaTask,
+  MediaServerEmbyLibrary: mediaTask,
+  MediaServerReports: mediaTask,
   MediaServerNavigation: mediaNavigation,
   MediaServerSetupNavigation: mediaNavigation,
+  MediaServerHubReads: ['source/TaskSupport.brs', 'components/MediaHub.brs', 'tests/support/MediaServerFakeNodes.brs'],
+  MediaServerEmbyHub: [...mediaNavigation, 'components/MediaServerEmbyHub.brs'],
 };
 
-// tests/fixtures/media-server/*.json as one BrightScript function, so the JSON stays the only source:
-// msFixtureText("sync-cases") returns that file's JSON text.
+// tests/fixtures/media-server/*.json and its emby folder as one BrightScript function, so the JSON
+// stays the only source: msFixtureText("sync-cases") and msFixtureText("emby/user") return a file's text.
 let mediaFixtureFile;
 function mediaFixtures() {
   if (mediaFixtureFile) return mediaFixtureFile;
   const folder = 'tests/fixtures/media-server';
   const lines = ['function msFixtureText(name as string) as string'];
-  for (const file of readdirSync(folder).filter((name) => name.endsWith('.json')).sort()) {
+  const files = readdirSync(folder, { recursive: true }).map((name) => name.replaceAll('\\', '/'));
+  for (const file of files.filter((name) => name.endsWith('.json')).sort()) {
     const text = JSON.stringify(JSON.parse(readFileSync(join(folder, file), 'utf8')));
     lines.push(`    if name = "${file.slice(0, -5)}" then return "${text.replaceAll('"', '""')}"`);
   }
@@ -366,7 +374,7 @@ for (const name of requested.length ? requested : suites) {
     ...(suite === 'XtreamGuideOverride' ? ['components/ConnectionNavigation.brs', 'components/GuideCache.brs', 'source/ConnectionStoreModel.brs', 'source/XtreamModel.brs', 'source/XtreamArchiveModel.brs'] : []),
     ...(suite === 'MappingTask' ? ['components/MappingTask.brs'] : []),
     ...(suite === 'MappingDetailModel' ? ['components/MappingDetailFetch.brs'] : []),
-    ...(suite === 'MediaServerModel' ? ['source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerModel.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'] : []),
+    ...(suite === 'MediaServerModel' ? ['source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerModel.brs', 'source/MediaServerKeys.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'] : []),
     `tests/${suite}.test.brs`,
     ...(suite === 'PlayerLifecycle' ? [`tests/entries/${name}.brs`] : []),
   ];

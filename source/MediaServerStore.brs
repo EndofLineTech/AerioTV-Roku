@@ -56,7 +56,7 @@ sub msDropUnfinishedSignIn()
     own = msOwnSection()
     if own = "" or msStoreSection() <> own then return
     data = msStoreRead()
-    if data.pendingOwn = true and data.plexToken = "" then msStoreDropOwnAccount()
+    if data.pendingOwn = true and data.plexToken = "" and not msHasEmby(data) then msStoreDropOwnAccount()
 end sub
 
 ' The active profile's own section name, whether or not it exists yet.
@@ -87,17 +87,19 @@ function msStoreRead() as object
     if data.notify = invalid then data.notify = true
     ' Setup's "Update Plex from playlist playback", on unless turned off.
     if data.playlistWatch = invalid then data.playlistWatch = true
+    msNamesUse(data)
     return data
 end function
 
 function msStoreWrite(changes as object) as object
     data = msStoreRead()
     for each name in changes
-        data[name] = changes[name]
+        if changes[name] = invalid then data.delete(name) else data[name] = changes[name]
     end for
     registry = msRegistrySection(msStoreSection())
     registry.write("state", FormatJson(data))
     registry.flush()
+    msNamesUse(data)
     return data
 end function
 
@@ -131,9 +133,102 @@ function msHasSeerr(store as object) as boolean
     return store.seerrUrl <> "" and store.seerrCookie <> ""
 end function
 
+' Emby's sign-in, a small map of its own beside Plex's fields:
+' {id, name, address, token, userId, userName, libraries (the ones left on; none for all)}.
+' Never a password. An empty map when Emby is not set up.
+function msEmby(store as object) as object
+    return msMap(store.emby)
+end function
+
+function msHasEmby(store as object) as boolean
+    emby = msEmby(store)
+    return msText(emby.id) <> "" and msText(emby.address) <> "" and msText(emby.token) <> "" and msText(emby.userId) <> ""
+end function
+
+' Any media server, whichever it is.
+function msHasServer(store as object) as boolean
+    return msHasPlex(store) or msHasEmby(store)
+end function
+
+' Whose account the request server was signed in with: "Plex" or "Emby".
+function msSeerrKind(store as object) as string
+    if msText(store.seerrKind) = "Emby" then return "Emby"
+    return "Plex"
+end function
+
+' The request server is signed in to with Emby when that is the only media server there is.
+function msSeerrViaEmby(store as object) as boolean
+    return msHasEmby(store) and store.plexToken = ""
+end function
+
+' Emby's part of a sign-in, to carry along when Plex's is replaced.
+function msEmbyPart(store as object) as object
+    out = {}
+    for each name in ["emby", "embyAt", "embyHidden"]
+        if store[name] <> invalid then out[name] = store[name]
+    end for
+    if out.count() > 0 and msSeerrKind(store) = "Emby"
+        for each name in ["seerrUrl", "seerrCookie", "seerrLocal", "seerrKind"]
+            if store[name] <> invalid then out[name] = store[name]
+        end for
+    end if
+    return out
+end function
+
+function msNoSeerr() as object
+    return {seerrUrl: "", seerrCookie: "", seerrLocal: "", seerrKind: invalid}
+end function
+
+' What signing out of one server clears. A request server goes with the account it was signed in
+' with; the watchlist and the board go only with the last server. nowMs marks Emby's sign-out, so an
+' older sign-in from another device does not bring it back.
+function msSignOutChanges(store as object, kind as string, nowMs as dynamic) as object
+    if kind = "Emby"
+        out = {emby: invalid, embyHidden: invalid, embyAt: nowMs}
+        last = store.plexToken = ""
+        held = []
+        for each report in msArray(store.pendingReports)
+            if not msIsEmbyKey(msMap(report).key) then held.push(report)
+        end for
+        if held.count() <> msArray(store.pendingReports).count() then out.pendingReports = held
+    else
+        out = {plexToken: "", plexUser: "", serverId: "", serverName: "", serverUri: "", serverToken: "", serverRoute: ""}
+        last = not msHasEmby(store)
+    end if
+    if msSeerrKind(store) = kind then out.append(msNoSeerr())
+    if last
+        out.watchlist = []
+        out.board = {}
+    end if
+    return out
+end function
+
+' The name for "the media server" in badges and messages: "Plex" or "Emby" when one is set up,
+' "Media Server" when both are. With none it stays "Plex", so a Plex home and a new Roku read as
+' they always did. "requests" is the server the request server adds titles to.
+function msNamesFor(store as object) as object
+    plex = msHasPlex(store)
+    emby = msHasEmby(store)
+    names = {name: "Plex", several: plex and emby, requests: "Plex", requestsNamed: false}
+    if emby then names.name = "Emby"
+    if names.several then names.name = "Media Server"
+    names.requests = names.name
+    if msHasSeerr(store)
+        ' Signed in with Plex unless it says otherwise: until Emby that was the only way.
+        names.requests = msSeerrKind(store)
+        names.requestsNamed = true
+    end if
+    return names
+end function
+
+' Set by msStoreRead and msStoreWrite, so the names always follow the sign-ins last read.
+sub msNamesUse(store as object)
+    m.msNames = msNamesFor(store)
+end sub
+
 function msConfigured() as boolean
     store = msStoreRead()
-    return msHasPlex(store) or msHasSeerr(store)
+    return msHasServer(store) or msHasSeerr(store)
 end function
 
 ' Setup's "Separate Plex account for each profile".

@@ -38,6 +38,7 @@ function msNewNode(kind as string) as object
             return other.id = m.id
         end function
     }
+    if kind = "StandardKeyboardDialog" then node.textEditBox = {}
     g.tNodes.push(node)
     return node
 end function

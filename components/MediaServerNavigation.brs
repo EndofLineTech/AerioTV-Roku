@@ -22,7 +22,7 @@ end sub
 function openMediaHub(kind as string, open as string) as boolean
     if userProfileGateClosed() or not mediaHubAllowed() then return false
     msStoreOwner(textValue(m.accountIdentity))
-    if open <> "settings" and (m.mediaBypass = true or not msConfigured()) then return false
+    if open <> "settings" and open <> "emby" and (m.mediaBypass = true or not msConfigured()) then return false
     stopPlayback()
     m.guide.active = false
     m.guide.visible = false
@@ -144,7 +144,9 @@ sub playlistPlexProgress(item as object, progress as object, identity as string,
     if item.kind <> "movie" and item.kind <> "episode" then return
     if m.plexPlay = invalid or m.plexPlay.identity <> identity
         store = msStoreRead()
-        m.plexPlay = {identity: identity, off: not msHasPlex(store) or store.playlistWatch = false, target: invalid, marked: false, lastSent: 0, stopped: false}
+        m.plexPlay = {identity: identity, off: not msHasServer(store) or store.playlistWatch = false, target: invalid, marked: false, lastSent: 0, stopped: false}
+        ' With Emby set up the reports go one at a time, to every server that has the title.
+        if msHasEmby(store) then m.plexPlay.book = {}
     end if
     play = m.plexPlay
     if play.off or play.stopped then return
@@ -160,7 +162,9 @@ sub playlistPlexProgress(item as object, progress as object, identity as string,
         if not play.marked then sendPlaylistReport(item, "stopped", position, duration)
         return
     end if
-    if type(play.target) = "roAssociativeArray" and play.target.none = true then return
+    target = play.target
+    if play.book <> invalid then target = play.book.target
+    if type(target) = "roAssociativeArray" and target.none = true then return
     if msWatchedAt(position, duration)
         if not play.marked
             play.marked = true
@@ -175,8 +179,13 @@ sub playlistPlexProgress(item as object, progress as object, identity as string,
 end sub
 
 sub sendPlaylistReport(item as object, state as string, position as integer, duration as integer)
+    request = {op: "playlistPlayed", state: state, identity: m.plexPlay.identity, target: m.plexPlay.target, kind: item.kind, tmdbId: textValue(item.tmdbId), title: textValue(item.title), year: textValue(item.year).toInt(), seriesTmdbId: textValue(item.seriesTmdbId), seriesTitle: textValue(item.seriesTitle), season: textValue(item.season).toInt(), episode: textValue(item.episode).toInt(), position: position, duration: duration}
+    if m.plexPlay.book <> invalid
+        tellInOrder(m.plexPlay.identity, state, position, request, m.plexPlay.book)
+        return
+    end if
     task = msNewNode("MediaServerTask")
-    task.request = {op: "playlistPlayed", state: state, identity: m.plexPlay.identity, target: m.plexPlay.target, kind: item.kind, tmdbId: textValue(item.tmdbId), title: textValue(item.title), year: textValue(item.year).toInt(), seriesTmdbId: textValue(item.seriesTmdbId), seriesTitle: textValue(item.seriesTitle), season: textValue(item.season).toInt(), episode: textValue(item.episode).toInt(), position: position, duration: duration}
+    task.request = request
     task.observeField("result", "onPlaylistReported")
     task.control = "RUN"
     if m.plexTasks = invalid then m.plexTasks = []
@@ -203,7 +212,7 @@ sub onVodDetailOpened(event as object)
     if type(item) <> "roAssociativeArray" then return
     if item.kind <> "movie" and item.kind <> "episode" then return
     store = msStoreRead()
-    if not msHasPlex(store) or store.playlistWatch = false then return
+    if not msHasServer(store) or store.playlistWatch = false then return
     task = msNewNode("MediaServerTask")
     task.request = {op: "playlistPlexState", key: item.key, kind: item.kind, tmdbId: textValue(item.tmdbId), title: textValue(item.title), year: textValue(item.year).toInt(), seriesTmdbId: textValue(item.seriesTmdbId), seriesTitle: textValue(item.seriesTitle), season: textValue(item.season).toInt(), episode: textValue(item.episode).toInt()}
     task.observeField("result", "onPlaylistPlexState")
@@ -223,7 +232,7 @@ sub onPlaylistPlexState(event as object)
     if entry <> invalid then localDuration = int(entry.duration)
     patch = msPlexMarkPatch(result.mark, msNumber(seen[item.key]), localDuration)
     if patch = invalid then return
-    print "AerioTV media: playlist title takes Plex's newer watch state"
+    print "AerioTV media: playlist title takes " + msServerName() + "'s newer watch state"
     saveVodChange(item, patch)
     m.vod.serverMark = {key: item.key}
 end sub

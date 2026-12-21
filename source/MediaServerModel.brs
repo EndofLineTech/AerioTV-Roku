@@ -1,4 +1,4 @@
-' Media server (Plex) and request server (Overseerr/Jellyseerr) rules with no I/O.
+' Media server (Plex, Emby) and request server (Overseerr/Jellyseerr) rules with no I/O.
 ' Wording, badges and matching mirror the Android app.
 
 function msText(value as dynamic) as string
@@ -133,6 +133,21 @@ function msFlag(value as dynamic) as dynamic
     return invalid
 end function
 
+' The texts in a list, each once and in order, whatever else another app put in it.
+function msTextList(value as dynamic) as object
+    seen = {}
+    out = []
+    for each entry in msArray(value)
+        text = msText(entry).trim()
+        if text <> "" and not seen.doesExist(text)
+            seen[text] = true
+            out.push(text)
+        end if
+    end for
+    out.sort()
+    return out
+end function
+
 ' Seconds, the unit Video nodes use.
 function msSeconds(milliseconds as dynamic) as integer
     kind = type(milliseconds)
@@ -224,13 +239,15 @@ end function
 
 ' One title, whichever server it came from.
 function msCard(values as object) as object
-    card = {key: "", kind: "movie", title: "", year: 0, tmdbId: "", poster: "", overview: "", ratingKey: "", playlistId: "", status: 0, downloading: false, percent: -1, badge: "", progress: 0.0, subtitle: "", rating: 0.0}
+    card = {key: "", kind: "movie", title: "", year: 0, tmdbId: "", poster: "", overview: "", ratingKey: "", playlistId: "", status: 0, downloading: false, percent: -1, badge: "", progress: 0.0, subtitle: "", rating: 0.0, embyKey: ""}
     card.append(values)
     if card.key = ""
         if card.tmdbId <> ""
             card.key = card.kind + ":" + card.tmdbId
         else if card.ratingKey <> ""
             card.key = "plex:" + card.ratingKey
+        else if card.embyKey <> ""
+            card.key = card.embyKey
         else
             card.key = "playlist:" + card.playlistId
         end if
@@ -244,13 +261,13 @@ function msBadge(card as object) as string
     ' A title on its way says how far it is, wherever else it can already be played.
     if msDownloadTag(card) <> "" then return msDownloadTag(card)
     ' Where it can be played from comes first, named the same way everywhere.
-    onPlex = status = 5 or status = 4 or msText(card.ratingKey) <> ""
+    onServer = msOnServer(card)
     if msText(card.playlistId) <> ""
-        if onPlex then return "Plex + Playlist"
+        if onServer then return msServerName() + " + Playlist"
         return "In Playlist"
     end if
-    if status = 4 then return "Partly on Plex"
-    if onPlex then return "On Plex"
+    if status = 4 then return "Partly on " + msServerName()
+    if onServer then return "On " + msServerName()
     if status = 2 then return "Requested"
     if status = 3 then return "Requested"
     if status = 6 then return ""
@@ -268,7 +285,7 @@ function msBadgeKind(text as string) as string
     if text = "Requested" then return "requested"
     if text = "In Playlist" then return "playlist"
     if left(text, 11) = "Downloading" or right(text, 1) = "%" then return "downloading"
-    if instr(1, text, "Plex") > 0 or right(text, 9) = "Available" or text = "Ready" or left(text, 3) = "New" then return "available"
+    if instr(1, text, "Plex") > 0 or instr(1, text, "Emby") > 0 or instr(1, text, "Media Server") > 0 or right(text, 9) = "Available" or text = "Ready" or left(text, 3) = "New" then return "available"
     return "other"
 end function
 
@@ -321,10 +338,11 @@ function msRequestLabel(card as object, seasons as object) as string
         if missing = seasons.count() then return "Request All Seasons"
         return "Request Missing Seasons"
     end if
-    if msText(card.ratingKey) <> "" then return ""
-    ' With the playlist already playing it, the ask is to have it on Plex too.
+    if msHasCopy(card) then return ""
+    ' With the playlist already playing it, the ask is to have it on the media server too.
     if status = 0 or status = 1 or status = 7
-        if msText(card.playlistId) <> "" then return "Get on Plex"
+        names = msNames()
+        if msText(card.playlistId) <> "" and (names.requestsNamed or not names.several) then return "Get on " + names.requests
         return "Request"
     end if
     return ""
@@ -334,15 +352,15 @@ end function
 function msPageBadges(card as object) as object
     badges = []
     status = msNumber(card.status)
-    onPlex = status = 5 or status = 4 or msText(card.ratingKey) <> ""
+    onServer = msOnServer(card)
     if msText(card.playlistId) <> ""
-        if onPlex then badges.push("Plex + Playlist") else badges.push("In Playlist")
+        if onServer then badges.push(msServerName() + " + Playlist") else badges.push("In Playlist")
     else if status = 4
-        badges.push("Partly on Plex")
-    else if onPlex
-        badges.push("On Plex")
+        badges.push("Partly on " + msServerName())
+    else if onServer
+        badges.push("On " + msServerName())
     else if msText(card.tmdbId) <> "" and (status = 0 or status = 1 or status = 7)
-        badges.push("Not on Plex yet")
+        badges.push("Not on " + msServerName() + " yet")
     end if
     tag = msDownloadTag(card)
     if tag <> ""
@@ -369,10 +387,10 @@ function msStatusLine(card as object) as string
     if status = 2 then return "Requested"
     if status = 3
         tag = msDownloadTag(card)
-        if tag <> "" then return "Downloading to Plex" + mid(tag, 12)
+        if tag <> "" then return "Downloading to " + msRequestsName() + mid(tag, 12)
         return "Requested"
     end if
-    if status = 5 and msText(card.ratingKey) = "" then return "On the request server. It will show up in Plex soon."
+    if status = 5 and not msHasCopy(card) then return "On the request server. It will show up in " + msRequestsName() + " soon."
     return ""
 end function
 

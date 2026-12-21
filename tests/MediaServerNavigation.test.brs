@@ -10,6 +10,7 @@ sub main()
     readyDueTests()
     progressTests()
     reportedTests()
+    severalReportedTests()
     detailOpenedTests()
     tDone("MediaServerNavigation")
 end sub
@@ -338,6 +339,57 @@ sub progressTests()
     msStoreWrite({playlistWatch: false})
     playlistPlexProgress(item, {position: 20, duration: 6000}, "erin", false)
     tCheck(m.plexPlay.off, "Update Plex from playlist playback is off")
+end sub
+
+' The states sent so far; a report still waiting has no request yet.
+function told() as object
+    out = []
+    for each task in tNodesOf("MediaServerTask")
+        if task.request <> invalid then out.push(task.request.state)
+    end for
+    return out
+end function
+
+' With Emby set up the reports go in order, one at a time, to every server at once.
+sub severalReportedTests()
+    resetScene()
+    msStoreOwner("alice")
+    msStoreWrite({emby: {id: "8d3c", name: "Home Emby", address: "http://emby.test:8096", token: "token-secret", userId: "user-1"}})
+    item = movieItem()
+    m.msTelling = invalid
+    m.msTellWaiting = invalid
+    playlistPlexProgress(item, {position: 60, duration: 6000}, "alice", false)
+    first = tLastNode("MediaServerTask")
+    tEqual([first.control, first.request.op, first.request.state], ["RUN", "playlistPlayed", "playing"], "Emby alone is told too")
+    m.tNow = 1010
+    playlistPlexProgress(item, {position: 70, duration: 6000}, "alice", false)
+    m.tNow = 1020
+    playlistPlexProgress(item, {position: 80, duration: 6000}, "alice", false)
+    playlistPlexProgress(item, {position: 85, duration: 6000}, "alice", true)
+    tEqual(told(), ["playing"], "one at a time")
+    tEqual(m.msTellWaiting.count(), 1, "the stop replaces the places still waiting")
+    onTold(tEvent(first, {ok: true, target: {copies: [{key: "emby-8d3c:101"}]}}))
+    last = m.msTelling.task
+    tEqual([last.request.state, last.request.position, last.request.target.copies[0].key], ["stopped", 85, "emby-8d3c:101"], "then stopped, with the copies the first one found")
+    onTold(tEvent(first, {ok: true, target: {none: true}}))
+    tEqual(m.msTelling.state, "stopped", "an answer that comes twice changes nothing")
+    onTold(tEvent(last, invalid))
+    tEqual(m.msTelling, invalid, "done")
+    tellNext()
+    tEqual(m.msTelling, invalid, "nothing left to send")
+    ' A title on no server stops being asked about.
+    playlistPlexProgress(item, {position: 60, duration: 6000}, "bob", false)
+    onTold(tEvent(m.msTelling.task, {ok: false, target: {none: true}}))
+    count = told().count()
+    m.tNow = 1100
+    playlistPlexProgress(item, {position: 70, duration: 6000}, "bob", false)
+    tEqual(told().count(), count, "no more places for it")
+    ' The player's reports use the same queue, each title with a book of its own.
+    book = playbackBook({session: "abc", item: {ratingKey: "emby-8d3c:101", duration: 6942}})
+    tEqual([book.copy.key, book.copy.session, book.copy.started], ["emby-8d3c:101", "abc", false], "what is known when a title opens")
+    tellInOrder("abc", "playing", 10, {op: "playReport"}, book)
+    onTold(tEvent(m.msTelling.task, {ok: true, copy: {key: "emby-8d3c:101", started: true}, others: [], marked: false}))
+    tCheck(book.copy.started and book.others.count() = 0, "the book is brought up to date")
 end sub
 
 sub reportedTests()

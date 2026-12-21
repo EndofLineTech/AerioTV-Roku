@@ -71,3 +71,15 @@ function msPlexMarkPatch(mark as object, localSeenSec as integer, localDuration 
     if playing <= 0 then playing = duration
     return {position: offset, duration: playing, watched: false}
 end function
+
+' ---- Reports, in order ----
+
+' The player's reports go one at a time, so a "playing" that is slow to arrive cannot follow the
+' "stopped" that came after it. Waiting ones are kept short: a newer place replaces an older one, and
+' a stop clears every place still waiting for the same playback.
+sub msReportAdd(waiting as object, entry as object)
+    for i = waiting.count() - 1 to 0 step -1
+        if waiting[i].play = entry.play and (waiting[i].state = "playing" or waiting[i].state = "paused") then waiting.delete(i)
+    end for
+    waiting.push(entry)
+end sub
