@@ -224,7 +224,7 @@ end sub
 
 sub onPlexIndex(result as object)
     if not result.ok then return
-    m.plexIndex[result.kind] = {plex: result.index, emby: result.embyIndex}
+    m.plexIndex[result.kind] = {plex: result.index, emby: result.embyIndex, jellyfin: result.jellyfinIndex}
     shelf = m.libraries[result.kind]
     if result.kind = m.kind and m.sub = "library" and shelf <> invalid and categoryNow() <> ""
         if linkCopies(shelf.all, m.plexIndex[result.kind]) > 0 then drawGrid(shelf.all)
@@ -236,6 +236,7 @@ function linkCopies(cards as object, index as object) as integer
     linked = 0
     if index.plex <> invalid then linked += msPlexLink(cards, index.plex)
     if index.emby <> invalid then linked += msPlexLink(cards, index.emby, "embyKey")
+    if index.jellyfin <> invalid then linked += msPlexLink(cards, index.jellyfin, "jellyfinKey")
     return linked
 end function
 
@@ -402,7 +403,7 @@ end sub
 sub onPickerPicked()
     item = m.pickerItems[m.categoryList.itemSelected]
     if item = invalid then return
-    if left(m.pickerMode, 4) = "emby"
+    if hubKind(m.pickerMode) <> ""
         ' The search for servers is still running; the line only says so.
         if item.id = "looking" then return
         mode = m.pickerMode
@@ -497,7 +498,7 @@ sub onCardOption(item as object)
         if hiddenTitles().count() = 0 and hiddenShown() then m.hiddenView[m.kind] = false
         if m.sub = "foryou" then drawRows() else drawGrid(currentGridSource())
     else if item.id = "removeContinue"
-        runTask("mark", msMarkRequest("removeContinue", msCardKeys(card), msText(card.embyKey)))
+        runTask("mark", msMarkRequest("removeContinue", msCardKeys(card), msText(card.embyKey), msText(card.jellyfinKey)))
     else if item.id = "clearProgress"
         ' A playlist title's place is this Roku's own: the scene clears it, and the shelf drops it now.
         if m.clearedProgress = invalid then m.clearedProgress = {}

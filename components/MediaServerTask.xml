@@ -19,6 +19,7 @@
   <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerKeys.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerEmby.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerJellyfin.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerStream.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerTogether.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerStore.brs" />

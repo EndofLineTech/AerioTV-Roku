@@ -1,5 +1,5 @@
 ' Watch reports in the order they happened, for the player and for playlist playback in a home with
-' Emby. Each report runs in a task of its own, and a slow "playing" could otherwise arrive after the
+' Emby or Jellyfin. Each report runs in a task of its own, and a slow "playing" could otherwise arrive after the
 ' "stopped" that followed it and leave the title looking like it is still on. So one report runs at
 ' a time and the next waits for its answer.
 

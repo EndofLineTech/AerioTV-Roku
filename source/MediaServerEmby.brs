@@ -1,13 +1,15 @@
-' Emby, read and asked: addresses, headers, answers and the addresses of its pictures.
+' Emby and Jellyfin, read: addresses, answers and the addresses of their pictures. Jellyfin grew out
+' of Emby and answers in the same shapes; what is its own is in MediaServerJellyfin.brs.
 ' Free of nodes and requests, so the tests can run every rule. The shapes are the ones in
-' tests/fixtures/media-server/emby, checked against a real server (see its README).
+' tests/fixtures/media-server/emby and its jellyfin neighbour, checked against real servers (see
+' their READMEs).
 '
-' An Emby title becomes the same item a Plex title does (msPlexItem's shape), with keys that name
+' A title becomes the same item a Plex title does (msPlexItem's shape), with keys that name
 ' its server, so everything after this file handles both alike.
 
 ' ---- Addresses ----
 
-' "192.168.1.20" to "http://192.168.1.20:8096", as Emby's own apps read it: no scheme means http,
+' "192.168.1.20" to "http://192.168.1.20:8096", as the servers' own apps read it: no scheme means http,
 ' and then no port means 8096. "" for something that is not an address.
 function msEmbyAddress(typed as string) as string
     text = CreateObject("roRegex", "/+$", "").replace(typed.trim(), "")
@@ -28,7 +30,7 @@ function msEmbyAddress(typed as string) as string
     return scheme + "://" + lcase(parts[1]) + port + msText(parts[3])
 end function
 
-' "Home network" or "Away from home", from the address alone: Emby has no relay to name.
+' "Home network" or "Away from home", from the address alone: these servers have no relay to name.
 function msEmbyRoute(address as string) as string
     host = msHostOf(address)
     home = host = "localhost" or right(host, 6) = ".local"
@@ -40,16 +42,17 @@ end function
 
 ' ---- Answers about the server and its users ----
 
-' {id, name} from /System/Info/Public, or invalid when that is not an Emby server.
-function msEmbyInfo(body as dynamic) as dynamic
+' {id, name} from /System/Info/Public, or invalid when that is not such a server.
+function msEmbyInfo(body as dynamic, kind = "Emby" as string) as dynamic
     data = msMap(body)
     if msText(data.Id) = "" then return invalid
-    return {id: msText(data.Id), name: msEmbyName(data.ServerName)}
+    return {id: msText(data.Id), name: msEmbyName(data.ServerName, kind)}
 end function
 
-function msEmbyName(value as dynamic) as string
+' A server's own name, or what it is when it has none.
+function msEmbyName(value as dynamic, kind = "Emby" as string) as string
     name = msText(value)
-    if name = "" then return "Emby"
+    if name = "" then return kind
     return name
 end function
 
@@ -156,7 +159,7 @@ function msEmbyContainer(source as object) as string
     return msText(lcase(msText(source.Container)).split(",")[0])
 end function
 
-' One Emby title in msPlexItem's shape. tag is the server's, and goes in front of every key.
+' One title in msPlexItem's shape. tag is the server's, and goes in front of every key.
 function msEmbyItem(raw as dynamic, tag as string) as dynamic
     data = msMap(raw)
     id = msText(data.Id)
@@ -229,8 +232,8 @@ function msEmbyEpisodes(body as dynamic, tag as string) as object
     return out
 end function
 
-' Continue Watching: what is part way, newest first, then the episodes up next. Emby lists an up
-' next episode in both, so each shows once.
+' Continue Watching: what is part way, newest first, then the episodes up next. A server can list an
+' up next episode in both, so each shows once.
 function msEmbyGoing(resume as object, nextUp as object) as object
     started = []
     started.append(resume)
@@ -250,10 +253,10 @@ end function
 
 ' ---- Pictures ----
 
-' A picture scaled by the server. Emby gives pictures without a sign-in, so there is no token here.
-function msEmbyPicture(address as string, thumb as string, width as integer) as string
+' A picture scaled by the server. Both give pictures without a sign-in, so there is no token here.
+function msEmbyPicture(address as string, thumb as string, width as integer, kind = "Emby" as string) as string
     if address = "" or thumb = "" then return ""
-    return address + "/emby" + thumb + "&MaxWidth=" + width.toStr() + "&Quality=90"
+    return msServerRoot(kind, address) + thumb + "&MaxWidth=" + width.toStr() + "&Quality=90"
 end function
 
 ' A card for a title, as msPlexCard makes one. An episode stands for its show.
@@ -261,11 +264,13 @@ function msEmbyCard(item as object, address as string) as object
     card = msPlexCard(item, {uri: "", token: ""})
     thumb = item.thumb
     if item.plexType = "episode" then thumb = item.showThumb
-    card.poster = msEmbyPicture(address, thumb, 240)
-    card.embyKey = card.ratingKey
+    kind = msKeyLabel(card.ratingKey)
+    card.poster = msEmbyPicture(address, thumb, 240, kind)
+    tagged = card.ratingKey
+    card[msKeyField(kind)] = tagged
     card.ratingKey = ""
     if msTrue(item.favorite) then card.embyFav = true
-    if left(card.key, 5) = "plex:" then card.key = card.embyKey
+    if left(card.key, 5) = "plex:" then card.key = tagged
     return card
 end function
 
@@ -276,13 +281,14 @@ end function
 
 ' ---- Finding a server and Emby Connect ----
 
-' One reply to "who is EmbyServer?" on the home network: {id, name, address}, or invalid.
-function msEmbyFound(text as string) as dynamic
+' One reply to "who is EmbyServer?" or "Who is JellyfinServer?" on the home network: {id, name,
+' address}, or invalid.
+function msEmbyFound(text as string, kind = "Emby" as string) as dynamic
     if left(text.trim(), 1) <> "{" then return invalid
     data = msMap(ParseJson(text))
     address = msEmbyAddress(msText(data.Address))
     if msText(data.Id) = "" or address = "" then return invalid
-    return {id: msText(data.Id), name: msEmbyName(data.Name), address: address}
+    return {id: msText(data.Id), name: msEmbyName(data.Name, kind), address: address}
 end function
 
 ' Emby Connect's code for emby.media/pin.
@@ -329,11 +335,23 @@ function msEmbyExchanged(body as dynamic) as dynamic
     return {userId: msText(data.LocalUserId), token: msText(data.AccessToken)}
 end function
 
-' Why a request server refused an Emby sign-in, from the kind of server it says it uses.
-function msSeerrEmbyRefusal(mediaServerType as integer) as string
-    if mediaServerType = 1 then return "This request server uses Plex. Sign in to Plex to use it."
-    if mediaServerType = 2 then return "This request server uses Jellyfin, not Emby."
-    if mediaServerType = 3 then return "The server did not accept this Emby account."
+' ---- The request server ----
+
+' The kind of server a request server says it uses (mediaServerType), or "" when it does not say.
+function msSeerrUses(mediaServerType as integer) as string
+    if mediaServerType = 1 then return "Plex"
+    if mediaServerType = 2 then return "Jellyfin"
+    if mediaServerType = 3 then return "Emby"
+    return ""
+end function
+
+' Why a request server refused a sign-in with this kind of account, from the kind of server it says
+' it uses.
+function msSeerrRefusal(mediaServerType as integer, kind = "Emby" as string) as string
+    uses = msSeerrUses(mediaServerType)
+    if uses = kind then return "The server did not accept this " + kind + " account."
+    if uses = "Plex" then return "This request server uses Plex. Sign in to Plex to use it."
+    if uses <> "" then return "This request server uses " + uses + ", not " + kind + "."
     if mediaServerType = 4 then return "Finish setting up the request server first."
-    return "This request server cannot sign in with Emby. It needs Seerr or Jellyseerr."
+    return "This request server cannot sign in with " + kind + ". It needs Seerr or Jellyseerr."
 end function

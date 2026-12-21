@@ -1,5 +1,6 @@
 ' What a home with several media servers sees as one: a title, a show's episodes and Continue
-' Watching, whichever server each part came from.
+' Watching, whichever server each part came from. Three servers are joined two at a time, the last by
+' name first, so each step's first list always has the earlier name.
 
 ' The same title on two servers. An episode's card carries only its show's name, so two of those are
 ' the same by name.
@@ -27,7 +28,7 @@ function msCardsTogether(first as object, second as object, going = false as boo
             for each name in ["ratingKey", "tmdbId", "poster", "overview"]
                 if msText(same[name]) = "" then same[name] = card[name]
             end for
-            msTakeEmbyKey(same, card)
+            msTakeServerKeys(same, card)
             if going and msNumber(card.seenAt) > msNumber(same.seenAt)
                 for each name in ["playKey", "playOffset", "progress", "subtitle", "seenAt"]
                     same[name] = card[name]
@@ -39,12 +40,12 @@ function msCardsTogether(first as object, second as object, going = false as boo
     return out
 end function
 
-' Continue Watching from both servers, the one watched last first. A server's episodes up next have
+' Continue Watching from two servers, the one watched last first. A server's episodes up next have
 ' no time of their own and keep their order behind those. Lists come in the servers' name order, so
 ' a tie goes to the first. One server's list is left as it came.
-function msGoingTogether(emby as object, plex as object) as object
-    all = msCardsTogether(emby, plex, true)
-    if plex.count() = 0 or emby.count() = 0 then return all
+function msGoingTogether(first as object, second as object) as object
+    all = msCardsTogether(first, second, true)
+    if second.count() = 0 or first.count() = 0 then return all
     out = []
     for each card in all
         at = out.count()
@@ -65,19 +66,19 @@ sub msInsert(list as object, at as integer, value as dynamic)
     list[at] = value
 end sub
 
-' A show's episodes from both servers: Emby's, the first by name, each knowing Plex's copy, and the
-' ones only Plex has. Where the two disagree on how far it was watched, the server that saw it last
-' is right.
-function msEpisodesTogether(emby as object, plex as object) as object
-    if emby.count() = 0 then return plex
-    if plex.count() = 0 then return emby
+' A show's episodes from two servers: the first one's, each knowing the second's copy (plexKey,
+' jellyfinKey), and the ones only the second has. Where the two disagree on how far it was watched,
+' the server that saw it last is right.
+function msEpisodesTogether(first as object, second as object) as object
+    if first.count() = 0 then return second
+    if second.count() = 0 then return first
     byNumber = {}
     out = []
-    for each e in emby
+    for each e in first
         out.push(e)
         if e.episode > 0 then byNumber[e.season.toStr() + "x" + e.episode.toStr()] = e
     end for
-    for each e in plex
+    for each e in second
         same = invalid
         if e.episode > 0 then same = byNumber[e.season.toStr() + "x" + e.episode.toStr()]
         if same = invalid
@@ -88,9 +89,11 @@ function msEpisodesTogether(emby as object, plex as object) as object
                 at--
             end while
             msInsert(out, at, e)
-        else if msText(same.plexKey) = ""
-            same.plexKey = e.ratingKey
-            if (same.viewCount > 0) <> (e.viewCount > 0) then same.marksDiffer = true
+        else if msText(same[msEpisodeField(e.ratingKey)]) = ""
+            same[msEpisodeField(e.ratingKey)] = e.ratingKey
+            if (same.viewCount > 0) <> (e.viewCount > 0) or msTrue(e.marksDiffer) then same.marksDiffer = true
+            ' The copies the second's own episode already knew.
+            if msText(e.plexKey) <> "" then same.plexKey = e.plexKey
             if e.seenAt > same.seenAt and msSameLength(same.duration, e.duration)
                 same.viewOffset = e.viewOffset
                 same.viewCount = e.viewCount
@@ -101,9 +104,23 @@ function msEpisodesTogether(emby as object, plex as object) as object
     return out
 end function
 
-' ---- Emby's Continue Watching, less what was taken out of it ----
+' Where an episode keeps another server's copy of itself.
+function msEpisodeField(key as string) as string
+    if msIsTaggedKey(key) then return msKeyField(msKeyLabel(key))
+    return "plexKey"
+end function
 
-' Emby has no way to take a title off Continue Watching without losing its place, so this Roku
+' Every server's copy of an episode, by server name.
+function msEpisodeKeys(e as object) as object
+    out = [e.ratingKey]
+    if msText(e.jellyfinKey) <> "" then out.push(e.jellyfinKey)
+    if msText(e.plexKey) <> "" then out.push(e.plexKey)
+    return out
+end function
+
+' ---- Emby's and Jellyfin's Continue Watching, less what was taken out of it ----
+
+' These servers have no way to take a title off Continue Watching without losing its place, so this Roku
 ' remembers when it was taken off, and shows it again once it is watched after that. hidden is
 ' {key: seconds}; an episode goes by its show.
 function msGoingKey(item as object) as string
@@ -143,7 +160,11 @@ end function
 function msPlayButtons(title as object) as object
     out = []
     card = title.card
-    copies = [{label: "Emby", key: card.embyKey, movie: title.embyMovie, nextUp: title.embyNext, id: "emby"}, {label: "Plex", key: card.ratingKey, movie: title.movie, nextUp: title.nextUp, id: "plex"}]
+    copies = []
+    for each kind in msOtherKinds()
+        copies.push({label: kind, key: card[msKeyField(kind)], movie: title[lcase(kind) + "Movie"], nextUp: title[lcase(kind) + "Next"], id: lcase(kind)})
+    end for
+    copies.push({label: "Plex", key: card.ratingKey, movie: title.movie, nextUp: title.nextUp, id: "plex"})
     for each copy in copies
         if msText(copy.key) <> ""
             if card.kind = "movie" and copy.movie <> invalid
@@ -187,25 +208,27 @@ function msPageEpisode(title as object) as dynamic
     going = msResumeCopy(title)
     if going <> invalid then return going
     if title.embyNext <> invalid then return title.embyNext
+    if title.jellyfinNext <> invalid then return title.jellyfinNext
     return title.nextUp
 end function
 
 ' An episode's menu on its strip: {id, label, keys} for the mark, {id, label, ratingKey, start} for
-' playing. An episode on two servers can be played from either.
+' playing. An episode on several servers can be played from any of them.
 function msEpisodeMenu(e as object) as object
-    mark = {id: "watched", label: "Mark as Watched", keys: [e.ratingKey]}
+    keys = msEpisodeKeys(e)
+    mark = {id: "watched", label: "Mark as Watched", keys: keys}
     if e.viewCount > 0 and e.viewOffset = 0
         mark.id = "unwatched"
         mark.label = "Mark as Unwatched"
     end if
     items = [mark]
     if e.viewOffset > 0 then items.push({id: "episodeStart", label: "Play from the Start", ratingKey: e.ratingKey, start: 0})
-    if msText(e.plexKey) <> ""
-        mark.keys.push(e.plexKey)
+    if keys.count() > 1
         start = "Play from "
         if e.viewOffset > 0 then start = "Resume from "
-        items.push({id: "episodeStart", label: start + "Emby", ratingKey: e.ratingKey, start: e.viewOffset})
-        items.push({id: "episodeStart", label: start + "Plex", ratingKey: e.plexKey, start: e.viewOffset})
+        for each key in keys
+            items.push({id: "episodeStart", label: start + msKeyLabel(key), ratingKey: key, start: e.viewOffset})
+        end for
     end if
     return items
 end function
@@ -217,8 +240,7 @@ function msSeasonMark(episodes as object, season as integer) as dynamic
     left = []
     for each e in episodes
         if e.season = season
-            keys = [e.ratingKey]
-            if msText(e.plexKey) <> "" then keys.push(e.plexKey)
+            keys = msEpisodeKeys(e)
             all.append(keys)
             if e.viewCount <= 0 or e.viewOffset > 0
                 left.append(keys)
@@ -237,15 +259,16 @@ function msSeasonClearMenu(mark as object) as object
     return [{id: "keep", label: "Cancel"}, {id: "unwatched", label: mark.label, keys: mark.keys}]
 end function
 
-' A mark for a title on every server that has it: {op, mark, keys}. hide is what Emby's Continue
-' Watching knows it by.
-function msMarkRequest(mark as string, keys as object, hide = "" as string) as object
+' A mark for a title on every server that has it: {op, mark, keys}. hide is what Emby's or Jellyfin's
+' Continue Watching knows it by, and also is the other one's when both have it.
+function msMarkRequest(mark as string, keys as object, hide = "" as string, also = "" as string) as object
     kept = []
     for each key in keys
         if msText(key) <> "" then kept.push(key)
     end for
     request = {op: "plexMark", mark: mark, ratingKey: msText(kept[0]), hide: hide}
-    if kept.count() > 1 or msIsEmbyKey(request.ratingKey) then request.keys = kept
+    if also <> "" then request.hideAlso = also
+    if kept.count() > 1 or msIsTaggedKey(request.ratingKey) then request.keys = kept
     return request
 end function
 

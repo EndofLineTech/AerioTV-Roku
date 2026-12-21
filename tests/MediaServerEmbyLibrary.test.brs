@@ -363,7 +363,7 @@ sub libraryTests()
     page = runOp({op: "library", kind: "movie", sources: invalid})
     tCheck(page.ok, "a page")
     tEqual(fieldOf(tRequests("/Items?ParentId=lib-movies"), "method"), ["GET"], "one page of one library")
-    source = {id: "lib-movies", emby: true, offset: 0, page: 1, done: false, buffer: []}
+    source = embySource("lib-movies", "titleAsc")
     tRoute("GET", "ParentId=lib-movies", 200, {Items: tFixture("emby/movies-page-1").Items, TotalRecordCount: 61})
     freshTask()
     embyBatch("movie", source, "titleAsc")
@@ -372,7 +372,7 @@ sub libraryTests()
     embyBatch("movie", source, "titleAsc")
     tEqual([source.buffer.count(), source.done], [1, true], "the last page says so")
     tRoute("GET", "ParentId=lib-movies", 500, invalid)
-    source = {id: "lib-movies", emby: true, offset: 0, page: 1, done: false, buffer: []}
+    source = embySource("lib-movies", "titleAsc")
     embyBatch("movie", source, "titleAsc")
     tEqual([source.buffer.count(), source.done], [0, true], "a server that is away ends its part")
     ' Switched-off libraries are not read.
@@ -482,8 +482,8 @@ sub titleTests()
     for each e in result.episodes
         if msText(e.plexKey) = "9" then same = e
     end for
-    tCheck(same <> invalid and msIsEmbyKey(same.ratingKey), "Emby's copy first, knowing Plex's")
-    tCheck(msIsEmbyKey(msPageEpisode(result).ratingKey), "and the page opens on Emby's next one")
+    tCheck(same <> invalid and msIsTaggedKey(same.ratingKey), "Emby's copy first, knowing Plex's")
+    tCheck(msIsTaggedKey(msPageEpisode(result).ratingKey), "and the page opens on Emby's next one")
     tRoute("GET", "/Shows/200/Episodes", 0, invalid)
     result = runOp(ask)
     tEqual([fieldOf(result.episodes, "ratingKey"), msPageEpisode(result).ratingKey], [["9"], "9"], "Plex's while Emby is away")
@@ -569,7 +569,7 @@ sub requestSignInTests()
     resetTask(embyStore())
     tRoute("POST", "/api/v1/auth/jellyfin", 401, invalid)
     tRoute("GET", "/api/v1/settings/public", 200, {mediaServerType: 3})
-    tEqual(runOp({op: "seerrSignIn", address: "http://seerr.test:5055", kind: "Emby", password: "p"}).message, msSeerrEmbyRefusal(3), "why")
+    tEqual(runOp({op: "seerrSignIn", address: "http://seerr.test:5055", kind: "Emby", password: "p"}).message, msSeerrRefusal(3), "why")
     tCheck(msText(msStoreRead().seerrUrl) = "", "nothing kept")
     ' One refused question is not the end of the session.
     resetTask(both)
@@ -625,27 +625,27 @@ function envelopeWith(part as object) as object
 end function
 
 sub partTests()
-    part = profileEmbyAccount(envelopeWith(embyAccount(1766000000000&)))
-    tEqual([part.removed, part.emby.token, part.emby.id, part.emby.libraries, part.seerrSession], [false, "fake-emby-token", "8d3c", invalid, ""], "a whole sign-in")
+    part = profileServerAccount(envelopeWith(embyAccount(1766000000000&)), "Emby")
+    tEqual([part.removed, part.account.token, part.account.id, part.account.libraries, part.seerrSession], [false, "fake-emby-token", "8d3c", invalid, ""], "a whole sign-in")
     tEqual(msTime(part.changedAt), 1766000000000&, "its time in full")
     account = embyAccount(1)
     account.serverName = ""
     account.libraries = ["lib-movies"]
     account.password = "never"
-    part = profileEmbyAccount(envelopeWith(account))
-    tEqual([part.emby.name, part.emby.libraries], ["Emby", ["lib-movies"]], "a name to fall back on, and its libraries")
+    part = profileServerAccount(envelopeWith(account), "Emby")
+    tEqual([part.account.name, part.account.libraries], ["Emby", ["lib-movies"]], "a name to fall back on, and its libraries")
     tEqual(instr(1, FormatJson(part), "never"), 0, "only the fields it knows")
     for each name in ["token", "userId", "serverId", "address"]
         account = embyAccount(1)
         account[name] = " "
-        tEqual(profileEmbyAccount(envelopeWith(account)), invalid, "no sign-in without its " + name)
+        tEqual(profileServerAccount(envelopeWith(account), "Emby"), invalid, "no sign-in without its " + name)
     end for
-    tEqual(profileEmbyAccount(envelopeWith({removed: true, changedAt: 5})).removed, true, "signed out")
-    tEqual(profileEmbyAccount({categories: {mediaServers: {data: {embyAccount: embyAccount(1)}}}}), invalid, "never read from the older category")
-    tEqual(profileEmbyAccount("x"), invalid, "nor from nonsense")
-    tEqual(msEmbyPart({}), {}, "nothing to carry")
-    tEqual(msEmbyPart({emby: {id: "1"}, seerrUrl: "u", seerrKind: "Emby"}), {emby: {id: "1"}, seerrUrl: "u", seerrKind: "Emby"}, "its request server goes along")
-    tEqual(msEmbyPart({emby: {id: "1"}, seerrUrl: "u"}), {emby: {id: "1"}}, "Plex's does not")
+    tEqual(profileServerAccount(envelopeWith({removed: true, changedAt: 5}), "Emby").removed, true, "signed out")
+    tEqual(profileServerAccount({categories: {mediaServers: {data: {embyAccount: embyAccount(1)}}}}, "Emby"), invalid, "never read from the older category")
+    tEqual(profileServerAccount("x", "Emby"), invalid, "nor from nonsense")
+    tEqual(msOthersPart({}), {}, "nothing to carry")
+    tEqual(msOthersPart({emby: {id: "1"}, seerrUrl: "u", seerrKind: "Emby"}), {emby: {id: "1"}, seerrUrl: "u", seerrKind: "Emby"}, "its request server goes along")
+    tEqual(msOthersPart({emby: {id: "1"}, seerrUrl: "u"}), {emby: {id: "1"}}, "Plex's does not")
 end sub
 
 sub mainProfile(separate as boolean)
@@ -656,7 +656,7 @@ end sub
 
 sub adoptTests()
     none = msSyncedSetup({})
-    part = profileEmbyAccount(envelopeWith(embyAccount(1766000000000&)))
+    part = profileServerAccount(envelopeWith(embyAccount(1766000000000&)), "Emby")
     ' The main profile's sign-in is the household's.
     resetTask(plexStore())
     mainProfile(false)
@@ -664,13 +664,13 @@ sub adoptTests()
     tCheck(adoptEmby(part, none), "taken")
     tEqual(tRequests().count(), 0, "without asking Emby anything")
     store = msStoreRead()
-    tEqual([msStoreSection(), store.plexToken, msEmby(store).userName], ["AerioTVMedia", "fake-account-token", "alex"], "beside the shared Plex sign-in")
+    tEqual([msStoreSection(), store.plexToken, msAccount(store, "Emby").userName], ["AerioTVMedia", "fake-account-token", "alex"], "beside the shared Plex sign-in")
     tEqual(msTime(store.embyAt), 1766000000000&, "with its time")
     tCheck(not adoptEmby(part, none), "once")
-    tCheck(adoptEmby(profileEmbyAccount(envelopeWith(embyAccount(1766000000500&))), none), "a newer one is taken")
-    tCheck(not adoptEmby(profileEmbyAccount(envelopeWith({removed: true, changedAt: 1766000000400&})), none), "an older sign-out is not")
-    tCheck(adoptEmby(profileEmbyAccount(envelopeWith({removed: true, changedAt: 1766000000900&})), none), "a newer one is")
-    tCheck(not msHasEmby(msStoreRead()) and msHasPlex(msStoreRead()), "and leaves Plex alone")
+    tCheck(adoptEmby(profileServerAccount(envelopeWith(embyAccount(1766000000500&)), "Emby"), none), "a newer one is taken")
+    tCheck(not adoptEmby(profileServerAccount(envelopeWith({removed: true, changedAt: 1766000000400&}), "Emby"), none), "an older sign-out is not")
+    tCheck(adoptEmby(profileServerAccount(envelopeWith({removed: true, changedAt: 1766000000900&}), "Emby"), none), "a newer one is")
+    tCheck(not msHasAccount(msStoreRead(), "Emby") and msHasPlex(msStoreRead()), "and leaves Plex alone")
     tCheck(not adoptEmby(part, none), "the old sign-in stays away")
     tCheck(not adoptEmby(invalid, none), "nothing sent, nothing taken")
     ' Another profile's, only while accounts are separate.
@@ -682,14 +682,14 @@ sub adoptTests()
     tCheck(not embyIsShared() and adoptEmby(part, none), "its own")
     tEqual([msStoreSection(), msStoreRead().plexToken], [msOwnSection(), ""], "in its own section")
     msStoreOwner("alice")
-    tCheck(not msHasEmby(msStoreRead()), "the household does not get it")
+    tCheck(not msHasAccount(msStoreRead(), "Emby"), "the household does not get it")
     ' A request server signed in to with Emby comes with its session.
     setup = msSyncedSetup({seerr: {url: "http://seerr.test:5055", changedAt: 1}, seerrSignIn: {kind: "Emby", changedAt: 1}})
     resetTask({clientId: "client-1"})
     mainProfile(false)
     account = embyAccount(1766000000000&)
     account.seerrSession = "connect.sid=s"
-    withSession = profileEmbyAccount(envelopeWith(account))
+    withSession = profileServerAccount(envelopeWith(account), "Emby")
     tCheck(adoptEmby(withSession, setup), "taken")
     store = msStoreRead()
     tEqual([store.seerrUrl, store.seerrKind, store.seerrCookie], ["http://seerr.test:5055", "Emby", "connect.sid=s"], "ready to use")
@@ -703,12 +703,12 @@ sub adoptTests()
     plexPart = profilePlexAccount({categories: {mediaServers: {data: {plexAccount: {token: "fake-synced-token", name: "Alice", serverId: "srv-1", changedAt: 1766000000000&}, seerr: {url: "http://seerr.test:5055"}}}}})
     tCheck(adoptPlex(plexPart, setup), "Plex as well")
     store = msStoreRead()
-    tCheck(msHasEmby(store) and store.plexToken = "fake-synced-token", "both")
+    tCheck(msHasAccount(store, "Emby") and store.plexToken = "fake-synced-token", "both")
     tEqual(tRequests("/auth/plex").count(), 0, "the request server is left as it is")
     ' Plex signing out leaves Emby.
     gone = profilePlexAccount({categories: {mediaServers: {data: {plexAccount: {removed: true, changedAt: 1766000000900&}}}}})
     tCheck(adoptPlex(gone, setup), "signed out of Plex")
-    tCheck(msHasEmby(msStoreRead()) and not msHasPlex(msStoreRead()), "Emby stays")
+    tCheck(msHasAccount(msStoreRead(), "Emby") and not msHasPlex(msStoreRead()), "Emby stays")
     tCheck(not adoptPlex(invalid, setup), "nothing for Plex")
     ' Nor is one signed in to with a server this version does not know; without a word it is Plex's.
     for each kind in ["Future", "Plex", ""]
@@ -732,7 +732,7 @@ sub adoptTests()
     tRoute("GET", "/api/accounts/users/me/", 200, {username: "alice"})
     tRoute("GET", "/app-data/", 200, record)
     tCheck(opAdoptAccount({baseUrl: "http://dispatch.test", apiKey: "k", authMode: "x-api-key", userAgent: ""}).ok, "taken from the record")
-    tCheck(msHasEmby(msStoreRead()) and msStoreSection() = "AerioTVMedia", "for the household, since this is the main profile")
+    tCheck(msHasAccount(msStoreRead(), "Emby") and msStoreSection() = "AerioTVMedia", "for the household, since this is the main profile")
     tEqual(tRequests().count(), 2, "with no request but the record's two")
 end sub
 

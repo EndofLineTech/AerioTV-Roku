@@ -23,10 +23,12 @@ sub runMediaRequest()
     if op = "plexSections" then result = opPlexSections()
     if op = "seerrSignIn" then result = opSeerrSignIn(request)
     if op = "seerrFind" then result = opSeerrFind(request)
-    if op = "embyFind" then result = opEmbyFind()
+    ' Emby's and Jellyfin's setup share these; request.service says which.
+    if op = "embyFind" then result = opEmbyFind(requestKind(request))
     if op = "embyServer" then result = opEmbyServer(request)
     if op = "embySignIn" then result = opEmbySignIn(request)
-    if op = "embySections" then result = opEmbySections()
+    if op = "embySections" then result = opEmbySections(requestKind(request))
+    if op = "jellyfinCode" then result = opJellyfinCodeCheck(request)
     if op = "embyPin" then result = opEmbyPin()
     if op = "embyPinCheck" then result = opEmbyPinCheck(request)
     if op = "embyJoin" then result = opEmbyJoin(request)
@@ -84,13 +86,14 @@ end function
 function plexCardsFrom(data as dynamic) as object
     out = []
     seen = {}
+    beside = msHasOther(m.store)
     for each item in msPlexItems(data)
         card = msPlexCard(item, serverRef())
         if seen[card.key] = invalid
             seen[card.key] = true
             card.badge = msBadge(card)
             ' When it was last watched only matters beside another server's titles.
-            if msHasEmby(m.store) then card.seenAt = item.seenAt
+            if beside then card.seenAt = item.seenAt
             out.push(card)
         end if
     end for
@@ -103,7 +106,7 @@ function seerr(method as string, path as string, body = "" as string) as object
     if body <> "" then headers["Content-Type"] = "application/json"
     response = msHttp(method, seerrBase() + "/api/v1" + path, headers, body, 15000)
     ' An expired session signs in again with the same Plex account, once.
-    if response.status = 401 and msSeerrKind(m.store) = "Emby"
+    if response.status = 401 and msSeerrKind(m.store) <> "Plex"
         seerrEmbyEnded(headers)
     else if response.status = 401 and m.signedInAgain <> true and m.store.plexToken <> ""
         m.signedInAgain = true
@@ -251,10 +254,10 @@ end function
 
 ' The libraries this profile has left on.
 function plexSectionsOn() as object
-    ' Beside Emby the list is read once for the whole request.
+    ' Beside another server the list is read once for the whole request.
     if m.plexSections <> invalid then return m.plexSections
     sections = msSectionsOn(msPlexSections(plexGet("/library/sections")), msArray(m.store.disabledLibraries))
-    if msHasEmby(m.store) and msHasPlex(m.store) then m.plexSections = sections
+    if msHasOther(m.store) and msHasPlex(m.store) then m.plexSections = sections
     return sections
 end function
 
@@ -270,17 +273,19 @@ function opAdoptAccount(request as object) as object
     ' Only the main profile's data carries the household setup.
     shared = msMap(msMap(msMap(msMap(record.data)["categories"])["mediaServers"])["data"])
     setup = msSyncedSetup(shared)
-    if shared["plex"] <> invalid or shared["perProfile"] <> invalid or shared["emby"] <> invalid
+    if shared["plex"] <> invalid or shared["perProfile"] <> invalid or shared["emby"] <> invalid or shared["jellyfin"] <> invalid
         msHouseholdWrite({separate: msTrue(setup.perProfile), main: msOwnSection()})
     end if
     ' What setup needs to say "Your home uses Plex on ..." and to find the request server.
     if setup.plexServerId <> invalid then msHouseholdWrite({serverName: setup.plexServerName, seerrUrl: msText(setup.seerrUrl)})
-    plex = adoptPlex(profilePlexAccount(record.data), setup)
-    emby = adoptEmby(profileEmbyAccount(record.data), setup)
-    return {ok: plex or emby}
+    news = adoptPlex(profilePlexAccount(record.data), setup)
+    for each kind in msOtherKinds()
+        if adoptEmby(profileServerAccount(record.data, kind), setup, kind) then news = true
+    end for
+    return {ok: news}
 end function
 
-' Takes the profile's Plex sign-in when it is news. Emby's, beside it, is kept.
+' Takes the profile's Plex sign-in when it is news. The other servers', beside it, are kept.
 function adoptPlex(part as dynamic, setup as object) as boolean
     if part = invalid then return false
     ' Epoch milliseconds: read long, so the comparison cannot wrap at 32 bits.
@@ -288,7 +293,7 @@ function adoptPlex(part as dynamic, setup as object) as boolean
     if msStoreSection() = msOwnSection() then ownAt = msTime(m.store.accountAt)
     if not profilePlexIsNews(part, ownAt) then return false
     if part.removed
-        if msHasEmby(m.store)
+        if msHasOther(m.store)
             changes = msSignOutChanges(m.store, "Plex", 0)
             changes.accountAt = part.changedAt
             m.store = msStoreWrite(changes)
@@ -300,7 +305,7 @@ function adoptPlex(part as dynamic, setup as object) as boolean
     previous = msStoreSection()
     before = m.store
     account = {plexToken: part.token, plexUser: part.name, accountAt: part.changedAt}
-    if previous = msOwnSection() or embyIsShared() then account.append(msEmbyPart(m.store))
+    if previous = msOwnSection() or embyIsShared() then account.append(msOthersPart(m.store))
     m.store = msStoreOwnAccount(account)
     servers = opPlexServers(part.serverId)
     if not servers.ok
@@ -317,7 +322,11 @@ end function
 
 ' Setup: the first address that answers as a request server, a few seconds each.
 function opSeerrFind(request as object) as object
-    for each address in msSeerrCandidates(msText(request.synced), m.store.serverUri, msText(request.playlistUrl))
+    others = []
+    for each kind in msOthersOn(m.store)
+        others.push(msAccount(m.store, kind).address)
+    end for
+    for each address in msSeerrCandidates(msText(request.synced), m.store.serverUri, msText(request.playlistUrl), others)
         response = msHttp("GET", address + "/api/v1/status", {"Accept": "application/json"}, "", 2500)
         if response.status = 200 and msLooksLikeSeerr(response.data) then return {ok: true, address: address}
     end for
@@ -327,7 +336,20 @@ end function
 function opSeerrSignIn(request as object) as object
     address = msSeerrAddress(request.address)
     if address = "" then return {ok: false, message: "That server address is not valid."}
-    if msText(request.kind) = "Emby" then return seerrEmbySignIn(address, msText(request.password))
+    if msText(request.kind) <> "" then return seerrEmbySignIn(address, msText(request.password), request.kind)
+    if msSeerrAsksKind(m.store)
+        ' Which account it takes depends on the server it was set up with. needs asks for that
+        ' account's password.
+        uses = msSeerrUses(seerrServerType(address))
+        if uses <> "" and uses <> "Plex"
+            if msHasAccount(m.store, uses) then return {ok: false, needs: uses, address: address, message: "This request server uses " + uses + ". Enter your " + uses + " password to sign in."}
+            return {ok: false, message: "This request server uses " + uses + ". Sign in to " + uses + " to use it."}
+        end if
+        ' It did not say: the way it was signed in to before, or Plex's.
+        other = msSeerrPasswordKind(m.store)
+        if uses = "" and other <> "" then return {ok: false, needs: other, address: address, message: "Enter your " + other + " password to sign in."}
+        if m.store.plexToken = "" then return {ok: false, message: "This request server uses Plex. Sign in to Plex to use it."}
+    end if
     if m.store.plexToken = "" then return {ok: false, message: "Sign In to Plex first."}
     body = "{" + chr(34) + "authToken" + chr(34) + ":" + FormatJson(m.store.plexToken) + "}"
     response = msHttp("POST", address + "/api/v1/auth/plex", {"Accept": "application/json", "Content-Type": "application/json"}, body, 15000)
@@ -370,14 +392,17 @@ function opHome(request as object) as object
     plexType = "movie"
     if kind = "series" then plexType = "show"
     deck = "/library/onDeck?X-Plex-Container-Start=0&X-Plex-Container-Size=40&includeGuids=1"
-    askTogether(["/library/sections", deck], embyHomePaths(plexType))
+    askTogether(["/library/sections", deck], homePathsAll(plexType))
     sections = plexSectionsOn()
     onDeck = []
     for each card in plexCards(deck)
         if card.kind = kind then onDeck.push(card)
     end for
     views = embyViewsOnce()
-    onDeck = msGoingTogether(embyGoing(plexType), onDeck)
+    others = msOthersOn(m.store)
+    for i = others.count() - 1 to 0 step -1
+        onDeck = msGoingTogether(embyGoing(plexType, others[i]), onDeck)
+    end for
     ' Plex's partly watched titles and the playlist's, one from each in turn.
     playlistGoing = []
     for each card in playlistProgressCards(request)
@@ -434,7 +459,7 @@ function opHome(request as object) as object
                 found = msPlexItems(plexGet("/library/metadata/" + seed.ratingKey + "?includeGuids=1"))
                 if found.count() > 0 then tmdbId = found[0].tmdbId
             else if tmdbId = "" and asked < 3
-                found = embyItem(msText(seed.embyKey))
+                found = embyItem(msTaggedKey(seed))
                 if found <> invalid then tmdbId = found.tmdbId
             end if
             if tmdbId <> "" and asked < 3
@@ -482,16 +507,16 @@ function newInLibrary(sections as object, plexType as string, views = [] as obje
         if section.kind = plexType then items.append(msPlexItems(plexGet("/library/sections/" + section.id + "/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=40&includeGuids=1")))
     end for
     for each view in views
-        if view.kind = plexType then items.append(embyItems(embyLatestPath(view.id, plexType)))
+        if view.kind = plexType then items.append(embyItems(embyLatestPath(view.id, plexType, view.server), view.server))
     end for
     items.sortBy("addedAt", "r")
     out = []
     seen = {}
     for each item in items
         if item.addedAt >= since and out.count() < 20
-            if msIsEmbyKey(item.ratingKey) then card = msEmbyCard(item, msText(msEmby(m.store).address)) else card = msPlexCard(item, serverRef())
+            if msIsTaggedKey(item.ratingKey) then card = msEmbyCard(item, msText(msAccount(m.store, msKeyLabel(item.ratingKey)).address)) else card = msPlexCard(item, serverRef())
             card.subtitle = ""
-            ' With two servers, a title the other one has too is shown once and knows both copies.
+            ' With several servers, a title another one has too is shown once and knows both copies.
             if views.count() > 0 and msCardsTogether(out, [card]).count() = out.count()
                 seen[card.key] = true
             else if seen[card.key] = invalid
@@ -571,9 +596,16 @@ end function
 ' libraries themselves.
 sub markPlex(rows as object, plexType as string)
     plex = msHasPlex(m.store) and msRowsNeedPlexMatch(rows)
-    emby = msHasEmby(m.store) and msRowsNeedPlexMatch(rows, "embyKey")
-    if not plex and not emby then return
-    if plex and emby then askTogether(plexLibraryPaths(plexType), embyIndexPaths(plexType))
+    others = []
+    for each kind in msOthersOn(m.store)
+        if msRowsNeedPlexMatch(rows, msKeyField(kind)) then others.push(kind)
+    end for
+    if not plex and others.count() = 0 then return
+    if plex and others.count() > 0
+        askTogether(plexLibraryPaths(plexType), indexPathsAll(plexType, others))
+    else if others.count() > 1
+        askTogether([], indexPathsAll(plexType, others))
+    end if
     changed = 0
     if plex
         index = msPlexIndex(plexLibrary(plexType))
@@ -581,12 +613,12 @@ sub markPlex(rows as object, plexType as string)
             changed += msPlexLink(row.cards, index)
         end for
     end if
-    if emby
-        index = msPlexIndex(embyLibrary(plexType))
+    for each kind in others
+        index = msPlexIndex(embyLibrary(plexType, kind))
         for each row in rows
-            changed += msPlexLink(row.cards, index, "embyKey")
+            changed += msPlexLink(row.cards, index, msKeyField(kind))
         end for
-    end if
+    end for
     ' The rows were already published; only a new mark is worth drawing again.
     if changed > 0 then publishRows(rows)
 end sub
@@ -616,10 +648,13 @@ function opPlexIndex(request as object) as object
     plexType = "movie"
     if request.kind = "series" then plexType = "show"
     result = {ok: true, kind: request.kind}
-    if msHasEmby(m.store)
-        askTogether(["/library/sections"], [embyViewsPath()])
-        askTogether(plexLibraryPaths(plexType), embyIndexPaths(plexType), 30000)
-        result.embyIndex = msPlexIndex(embyLibrary(plexType))
+    others = msOthersOn(m.store)
+    if others.count() > 0
+        askTogether(["/library/sections"], viewPathsAll())
+        askTogether(plexLibraryPaths(plexType), indexPathsAll(plexType, others), 30000)
+        for each kind in others
+            result[lcase(kind) + "Index"] = msPlexIndex(embyLibrary(plexType, kind))
+        end for
     end if
     if msHasPlex(m.store) then result.index = msPlexIndex(plexLibrary(plexType))
     return result
@@ -714,9 +749,9 @@ function opLibrary(request as object) as object
         sources = []
         ' A playlist category lists that category's titles only; the media servers have none.
         if category = ""
-            askTogether(["/library/sections"], [embyViewsPath()])
+            askTogether(["/library/sections"], viewPathsAll())
             for each view in embyViewsOnce()
-                if view.kind = plexType then sources.push(embySource(view.id, sort))
+                if view.kind = plexType then sources.push(embySource(view.id, sort, view.server))
             end for
             for each section in plexSectionsOn()
                 if section.kind = plexType then sources.push({id: section.id, offset: 0, page: 1, done: false, buffer: []})
@@ -732,17 +767,17 @@ end function
 ' Every media server library that has run dry is asked at once.
 sub askSourcesTogether(kind as string, sources as object, sort as string)
     plexPaths = []
-    embyPaths = []
+    others = {Emby: [], Jellyfin: []}
     for each source in sources
         if not source.done and source.buffer.count() = 0 and source.window <> true
             if source.emby = true
-                embyPaths.push(embySourcePath(kind, source, sort))
+                others[msKeyLabel(source.id)].push(embySourcePath(kind, source, sort))
             else if source.id <> "playlist"
                 plexPaths.push(plexPagePath(kind, source, sort))
             end if
         end if
     end for
-    askTogether(plexPaths, embyPaths)
+    askTogether(plexPaths, others)
 end sub
 
 function plexPagePath(kind as string, source as object, sort as string) as string
@@ -952,14 +987,19 @@ function opCollection(request as object) as object
             end for
         end if
     end for
-    embyPaths = []
-    for each word in collection.search
-        embyPaths.append(embySearchPaths(word, "movie", 40))
+    others = {}
+    for each kind in msOthersOn(m.store)
+        others[kind] = []
+        for each word in collection.search
+            others[kind].append(embySearchPaths(word, "movie", 40, kind))
+        end for
     end for
-    askTogether(paths, embyPaths)
-    for each path in embyPaths
-        for each card in embyCards(embyItems(path))
-            if msCollectionMatches(collection, card.title) then mine.push(card)
+    askTogether(paths, others)
+    for each kind in msOthersOn(m.store)
+        for each path in others[kind]
+            for each card in embyCards(embyItems(path, kind))
+                if msCollectionMatches(collection, card.title) then mine.push(card)
+            end for
         end for
     end for
     for each path in paths
@@ -1058,7 +1098,7 @@ function storedCard(entry as object) as object
     return card
 end function
 
-' This Roku's watchlist, Plex's, Emby's favorites, then the playlist's own To Watch titles.
+' This Roku's watchlist, Plex's, the other servers' favorites, then the playlist's own To Watch titles.
 function watchlistRow(request as object) as object
     cards = []
     for each entry in m.store.watchlist
@@ -1073,11 +1113,15 @@ function watchlistRow(request as object) as object
             end if
         end if
     end for
-    for each card in embyFavorites(request.kind)
+    favorites = []
+    for each kind in msOthersOn(m.store)
+        favorites.append(embyFavorites(request.kind, kind))
+    end for
+    for each card in favorites
         at = msWatchIndex(cards, card)
         if at >= 0
             cards[at].embyFav = true
-            msTakeEmbyKey(cards[at], card)
+            msTakeServerKeys(cards[at], card)
             cards[at].badge = msBadge(cards[at])
         else if cards.count() < 30
             cards.push(card)
@@ -1180,7 +1224,7 @@ function opReady() as object
                 state = "closed"
             else if (msNumber(media.status) = 5 or status = 5) and msText(media.ratingKey) <> ""
                 state = "ready"
-            else if (msNumber(media.status) = 5 or status = 5) and msSeerrKind(m.store) = "Emby"
+            else if (msNumber(media.status) = 5 or status = 5) and msSeerrKind(m.store) <> "Plex"
                 state = "ready"
             end if
             card = invalid
@@ -1188,8 +1232,8 @@ function opReady() as object
                 detail = seerr("GET", "/" + forced + "/" + tmdbId)
                 card = msSeerrCard(detail.data, forced)
                 if card = invalid then state = "waiting"
-                ' The request server names Plex's copy but not Emby's, so Emby itself is asked.
-                if card <> invalid and msText(media.ratingKey) = "" and not embyHas(card)
+                ' The request server names Plex's copy but not another server's, so that server is asked.
+                if card <> invalid and msText(media.ratingKey) = "" and not embyHas(card, msSeerrKind(m.store))
                     state = "waiting"
                     card = invalid
                 end if
@@ -1233,7 +1277,7 @@ function mergeCards(groups as object) as object
                 for each name in ["playlistId", "ratingKey", "tmdbId", "poster", "overview"]
                     if msText(hit[name]) = "" then hit[name] = card[name]
                 end for
-                msTakeEmbyKey(hit, card)
+                msTakeServerKeys(hit, card)
                 if hit.status = 0 then hit.status = card.status
                 hit.badge = msBadge(hit)
             end if
@@ -1263,9 +1307,11 @@ function opSearch(request as object) as object
     for each section in plexSectionsOn()
         if section.kind = plexType then paths.push("/library/sections/" + section.id + "/all?type=" + number + "&title=" + msEncode(query) + "&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=40")
     end for
-    askTogether(paths, embySearchPaths(query, plexType, 40))
-    for each card in embyCards(embySearch(query, plexType, 40))
-        if msNamedLike(card.title, query) then mine.push(card)
+    askTogether(paths, searchPathsAll(query, plexType, 40))
+    for each server in msOthersOn(m.store)
+        for each card in embyCards(embySearch(query, plexType, 40, server))
+            if msNamedLike(card.title, query) then mine.push(card)
+        end for
     end for
     for each path in paths
         mine.append(plexCards(path))
@@ -1327,7 +1373,11 @@ function opTitle(request as object) as object
     askTitleAhead(card)
     ' A media server title may arrive without its TMDB id. The first server by name is read first.
     plexOverview = ""
-    embyCopy = embyTitleFirst(card)
+    others = msOthersOn(m.store)
+    copies = {}
+    for each kind in others
+        copies[kind] = embyTitleFirst(card, kind)
+    end for
     if card.ratingKey <> "" and card.tmdbId = ""
         found = msPlexItems(plexGet("/library/metadata/" + card.ratingKey + "?includeGuids=1"))
         if found.count() > 0
@@ -1395,14 +1445,33 @@ function opTitle(request as object) as object
         end if
         if related.count() = 0 and card.ratingKey <> "" then related = plexCards("/library/metadata/" + card.ratingKey + "/similar?count=20")
     end if
-    embyPart = embyTitleRest(card, embyCopy)
-    if plexOverview <> "" and embyPart.overview <> "" then card.overview = embyPart.overview
-    episodes = msEpisodesTogether(embyPart.episodes, episodes)
+    result = {ok: true, card: card}
+    said = ""
+    if others.count() > 1
+        for each kind in others
+            text = embyTitleFind(card, kind)
+            if said = "" then said = text
+        end for
+        askCopiesAhead(card, copies)
+    end if
+    minutes = 0
+    ' The last by name first, so the first one's episodes lead.
+    for i = others.count() - 1 to 0 step -1
+        kind = others[i]
+        part = embyTitleRest(card, copies[kind], kind)
+        if part.overview <> "" then said = part.overview
+        episodes = msEpisodesTogether(part.episodes, episodes)
+        if part.movie <> invalid then minutes = part.movie.duration \ 60
+        result[lcase(kind) + "Movie"] = part.movie
+        result[lcase(kind) + "Next"] = part.nextUp
+    end for
+    if plexOverview <> "" and said <> "" then card.overview = said
     ' Episode stills, 16:9, for the strip.
     for each e in episodes
         e.still = ""
-        if e.thumb <> "" and msIsEmbyKey(e.ratingKey)
-            e.still = msEmbyPicture(msText(msEmby(m.store).address), e.thumb, 400)
+        if e.thumb <> "" and msIsTaggedKey(e.ratingKey)
+            kind = msKeyLabel(e.ratingKey)
+            e.still = msEmbyPicture(msText(msAccount(m.store, kind).address), e.thumb, 400, kind)
         else if e.thumb <> ""
             e.still = msPlexStill(m.store.serverUri, m.store.serverToken, e.thumb)
         end if
@@ -1417,12 +1486,8 @@ function opTitle(request as object) as object
         if hit <> invalid then card.playlistId = hit.playlistId
     end if
     card.badge = msBadge(card)
-    if details.minutes = 0 and embyPart.movie <> invalid then details.minutes = embyPart.movie.duration \ 60
-    result = {ok: true, card: card, seasons: seasons, episodes: episodes, nextUp: nextUp, movie: movie, details: msMergeDetails(details, plexDetails), related: related}
-    if msHasEmby(m.store)
-        result.embyMovie = embyPart.movie
-        result.embyNext = embyPart.nextUp
-    end if
+    if details.minutes = 0 then details.minutes = minutes
+    result.append({seasons: seasons, episodes: episodes, nextUp: nextUp, movie: movie, details: msMergeDetails(details, plexDetails), related: related})
     return result
 end function
 
@@ -1484,12 +1549,12 @@ end function
 
 ' The file to play, with its intro marker.
 function opItem(request as object) as object
-    if msIsEmbyKey(request.ratingKey) then return embyPlayItem(request.ratingKey)
+    if msIsTaggedKey(request.ratingKey) then return embyPlayItem(request.ratingKey)
     found = msPlexItems(plexGet("/library/metadata/" + request.ratingKey + "?includeMarkers=1"))
     if found.count() = 0 then return {ok: false, message: "Plex would not play this title. Check that this account can watch it on this server."}
     result = {ok: true, item: found[0], uri: m.store.serverUri, serverToken: m.store.serverToken, clientId: m.store.clientId}
-    ' With Emby set up too, its copy is kept up to date as this one plays.
-    if msHasEmby(m.store) then result.session = msPlaySession()
+    ' With another server set up too, its copy is kept up to date as this one plays.
+    if msHasOther(m.store) then result.session = msPlaySession()
     return result
 end function
 
@@ -1505,7 +1570,7 @@ end function
 ' are the same length, and watched once at 90 percent. The Plex copy is found once per playback and
 ' sent back for the next report. A report Plex does not take is held and sent later.
 function opPlaylistPlayed(request as object) as object
-    if msHasEmby(m.store) then return playlistPlayedEverywhere(request)
+    if msHasOther(m.store) then return playlistPlayedEverywhere(request)
     if not msHasPlex(m.store) or m.store.playlistWatch = false then return {ok: false, target: invalid}
     position = msNumber(request.position)
     duration = msNumber(request.duration)
@@ -1544,7 +1609,7 @@ end function
 ' Where Plex is in a playlist title, read when its page opens, so a newer Plex position or watched
 ' mark can show on this Roku.
 function opPlaylistPlexState(request as object) as object
-    if msHasEmby(m.store) then return playlistStateEverywhere(request)
+    if msHasOther(m.store) then return playlistStateEverywhere(request)
     if not msHasPlex(m.store) or m.store.playlistWatch = false then return {ok: false, key: request.key}
     flushPlexReports()
     target = playlistTarget(request)
@@ -1572,7 +1637,7 @@ function sendPlexReport(report as object) as boolean
 end function
 
 function deliverPlexReport(report as object, state as string) as boolean
-    if msIsEmbyKey(report.key) then return deliverEmbyReport(report, state)
+    if msIsTaggedKey(report.key) then return deliverEmbyReport(report, state)
     key = msEncode(msText(report.key))
     if report.watched = "yes" or report.watched = "no"
         action = "scrobble"
@@ -1592,12 +1657,12 @@ sub flushPlexReports()
     now = msNow()
     askHeldAhead(held, now)
     for each report in held
-        emby = msIsEmbyKey(report.key)
+        tagged = msIsTaggedKey(report.key)
         done = msPendingStale(report, 0, now)
-        if not done and emby then done = not msHasEmby(m.store) or msText(report.server) <> embyTag()
-        if not done and not emby then done = msText(report.server) <> m.store.serverId
+        if not done and tagged then done = not serverIsSetUp(report.key)
+        if not done and not tagged then done = msText(report.server) <> m.store.serverId
         if not done
-            if emby
+            if tagged
                 items = []
                 item = embyItem(report.key)
                 if item <> invalid then items.push(item)

@@ -63,7 +63,7 @@ function msPlexSort(sortId as string) as string
     return "title"
 end function
 
-' How Emby is asked for an order. Ratings are not read from it, so that order has none.
+' How Emby and Jellyfin are asked for an order. Ratings are not read from them, so that order has none.
 function msEmbySort(sortId as string) as string
     id = msSortId(sortId)
     if id = "titleDesc" then return "SortName&SortOrder=Descending"
@@ -88,15 +88,21 @@ end function
 function msSortNote(sources as object, sortId as string) as string
     by = "year"
     if msSortId(sortId) = "ratingDesc" then by = "rating"
+    first = ""
+    others = []
+    seen = {}
     for each source in sources
         if source.last = true
-            name = "Plex"
-            if source.id = "playlist" then name = "Playlist"
-            if source.emby = true then name = "Emby"
-            return name + " titles shown A to Z, not by " + by
+            name = "Playlist"
+            if source.id <> "playlist" then name = msKeyLabel(source.id)
+            if first = "" then first = name
+            if source.emby = true and seen[name] <> true then others.push(name)
+            seen[name] = true
         end if
     end for
-    return ""
+    if others.count() > 0 then first = others.join(" and ")
+    if first = "" then return ""
+    return first + " titles shown A to Z, not by " + by
 end function
 
 ' "All Movies", "Results" or the picked collection, studio or network, and the count beside it.
@@ -340,7 +346,7 @@ end function
 
 function msHiddenEntry(card as object) as object
     entry = {key: card.key, kind: card.kind, title: card.title, year: card.year, tmdbId: card.tmdbId, ratingKey: card.ratingKey, playlistId: card.playlistId, poster: card.poster}
-    msTakeEmbyKey(entry, card)
+    msTakeServerKeys(entry, card)
     return entry
 end function
 

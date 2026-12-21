@@ -69,7 +69,8 @@ function msAppVersion() as string
     return "0.3.1"
 end function
 
-function msEmbyReplies(timeoutMs as integer) as object
+function msEmbyReplies(question as string, timeoutMs as integer) as object
+    GetGlobalAA().tAsked = question
     return GetGlobalAA().tReplies
 end function
 

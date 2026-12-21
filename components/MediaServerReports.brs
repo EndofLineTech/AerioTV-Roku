@@ -1,9 +1,9 @@
-' Watch state in a home with Emby, for MediaServerTask: every server that has a title is told where
+' Watch state in a home with Emby or Jellyfin, for MediaServerTask: every server that has a title is told where
 ' it is and when it is watched, so all of them resume at the same spot. A home with only Plex uses
 ' MediaServerTask's own reports, unchanged.
 '
 ' A copy is one server's title: {key, duration, session, started, transcoding}. session, started and
-' transcoding are Emby's: it wants a start, then progress, then a stop, all under one play session.
+' transcoding are Emby's and Jellyfin's: each wants a start, then progress, then a stop, all under one play session.
 
 ' ---- One copy's requests ----
 
@@ -15,11 +15,11 @@ function newCopy(item as object) as object
     return {key: item.ratingKey, duration: item.duration, session: msPlaySession(), started: false, transcoding: false}
 end function
 
-function embyStep(method as string, path as string, body = "" as string) as object
-    emby = msEmby(m.store)
-    headers = embyHeaders(msText(emby.token))
+function embyStep(method as string, path as string, body = "" as string, kind = "Emby" as string) as object
+    account = msAccount(m.store, kind)
+    headers = embyHeaders(msText(account.token), kind)
     if body <> "" then headers["Content-Type"] = "application/json"
-    return {method: method, url: msText(emby.address) + "/emby" + path, headers: headers, body: body}
+    return {method: method, url: msServerRoot(kind, msText(account.address)) + path, headers: headers, body: body}
 end function
 
 function plexStep(path as string, method = "GET" as string) as object
@@ -30,31 +30,33 @@ end function
 ' "playing", "paused", "stopped", "watched" or "unwatched".
 function reportSteps(copy as object, state as string, position as integer) as object
     id = msEncode(msKeyId(copy.key))
-    if not msIsEmbyKey(copy.key)
+    kind = msKeyLabel(copy.key)
+    if kind = "Plex"
         if state = "watched" then return [plexStep("/:/scrobble?identifier=com.plexapp.plugins.library&key=" + id)]
         if state = "unwatched" then return [plexStep("/:/unscrobble?identifier=com.plexapp.plugins.library&key=" + id)]
         return [plexStep("/:/timeline?ratingKey=" + id + "&key=" + msEncode("/library/metadata/" + copy.key) + "&identifier=com.plexapp.plugins.library&state=" + state + "&time=" + position.toStr() + "000&duration=" + msNumber(copy.duration).toStr() + "000")]
     end if
-    if state = "watched" then return [embyStep("POST", embyUserPath() + "/PlayedItems/" + id)]
-    if state = "unwatched" then return [embyStep("DELETE", embyUserPath() + "/PlayedItems/" + id)]
+    mark = msMarkPath(kind, msText(msAccount(m.store, kind).userId), "PlayedItems", msKeyId(copy.key))
+    if state = "watched" then return [embyStep("POST", mark, "", kind)]
+    if state = "unwatched" then return [embyStep("DELETE", mark, "", kind)]
     session = msText(copy.session)
     working = msTrue(copy.transcoding)
     started = msTrue(copy.started)
     title = msKeyId(copy.key)
     if state <> "stopped"
-        if started then return [embyStep("POST", "/Sessions/Playing/Progress", msEmbyReport(title, session, position, working, state))]
-        return [embyStep("POST", "/Sessions/Playing", msEmbyReport(title, session, position, working, "started", state = "paused"))]
+        if started then return [embyStep("POST", "/Sessions/Playing/Progress", msEmbyReport(title, session, position, working, state, false, kind), kind)]
+        return [embyStep("POST", "/Sessions/Playing", msEmbyReport(title, session, position, working, "started", state = "paused", kind), kind)]
     end if
     steps = []
     ' A stop with nothing started opens a session first, so there is one to close.
-    if not started then steps.push(embyStep("POST", "/Sessions/Playing", msEmbyReport(title, session, position, working, "started", true)))
-    steps.push(embyStep("POST", "/Sessions/Playing/Stopped", msEmbyReport(title, session, position, working, "stopped")))
+    if not started then steps.push(embyStep("POST", "/Sessions/Playing", msEmbyReport(title, session, position, working, "started", true, kind), kind))
+    steps.push(embyStep("POST", "/Sessions/Playing/Stopped", msEmbyReport(title, session, position, working, "stopped", false, kind), kind))
     return steps
 end function
 
 ' Ends the stream the server was preparing.
 function endStream(copy as object) as object
-    return embyStep("DELETE", "/Videos/ActiveEncodings?DeviceId=" + msEncode(m.store.clientId) + "&PlaySessionId=" + msEncode(msText(copy.session)))
+    return embyStep("DELETE", "/Videos/ActiveEncodings?DeviceId=" + msEncode(m.store.clientId) + "&PlaySessionId=" + msEncode(msText(copy.session)), "", msKeyLabel(copy.key))
 end function
 
 ' Sends each server's requests in order, and the servers' at the same time. Returns whether each
@@ -117,7 +119,7 @@ end function
 ' ---- What a server did not take ----
 
 function copyServer(key as string) as string
-    if msIsEmbyKey(key) then return msKeyTag(key)
+    if msIsTaggedKey(key) then return msKeyTag(key)
     return m.store.serverId
 end function
 
@@ -135,7 +137,7 @@ function tellCopies(copies as object, states as object, position as integer) as 
         copy = copies[i]
         if oks[i]
             reached = true
-            if msIsEmbyKey(copy.key) and (states[i] = "playing" or states[i] = "paused") then copy.started = true
+            if msIsTaggedKey(copy.key) and (states[i] = "playing" or states[i] = "paused") then copy.started = true
             if states[i] = "stopped" then copy.started = false
         end if
         if held.count() > 0 or not oks[i]
@@ -156,18 +158,22 @@ function tellCopies(copies as object, states as object, position as integer) as 
     return oks
 end function
 
-' The titles held reports are about, read from both servers at once.
+' The titles held reports are about, read from every server at once.
 sub askHeldAhead(held as object, now as integer)
     plexPaths = []
-    embyPaths = []
+    others = {Emby: [], Jellyfin: []}
     for each report in held
         key = msText(report.key)
         if not msPendingStale(report, 0, now)
-            if msIsEmbyKey(key) and msText(report.server) = embyTag() then embyPaths.push(embyItemPath(key))
-            if not msIsEmbyKey(key) and msText(report.server) = m.store.serverId then plexPaths.push("/library/metadata/" + key)
+            kind = msKeyLabel(key)
+            if kind = "Plex"
+                if msText(report.server) = m.store.serverId then plexPaths.push("/library/metadata/" + key)
+            else if msText(report.server) = embyTag(kind)
+                others[kind].push(embyItemPath(key))
+            end if
         end if
     end for
-    askTogether(plexPaths, embyPaths, 6000)
+    askTogether(plexPaths, others, 6000)
 end sub
 
 function deliverEmbyReport(report as object, state as string) as boolean
@@ -182,17 +188,22 @@ end function
 
 ' The file to play, as opItem gives Plex's.
 function embyPlayItem(key as string) as object
+    kind = msKeyLabel(key)
+    account = msAccount(m.store, kind)
+    ' Jellyfin keeps intros apart from the title, so both are asked for at once.
+    segments = "/MediaSegments/" + msEncode(msKeyId(key)) + "?IncludeSegmentTypes=Intro"
+    if kind = "Jellyfin" then askTogether([], {Jellyfin: [embyItemPath(key), segments]})
     item = embyItem(key)
     if item = invalid
-        if m.silent <> invalid then return {ok: false, message: embyUnreachable(msText(msEmby(m.store).name))}
-        return {ok: false, message: "Emby would not play this title. Check that this account can watch it on this server."}
+        if m.silent <> invalid then return {ok: false, message: embyUnreachable(msText(account.name), kind)}
+        return {ok: false, message: kind + " would not play this title. Check that this account can watch it on this server."}
     end if
-    emby = msEmby(m.store)
-    return {ok: true, item: item, uri: emby.address, serverToken: emby.token, clientId: m.store.clientId, version: msAppVersion(), session: msPlaySession()}
+    if kind = "Jellyfin" then item.intro = msJellyfinIntro(embyGet(segments, kind))
+    return {ok: true, item: item, uri: account.address, serverToken: account.token, clientId: m.store.clientId, version: msAppVersion(), session: msPlaySession()}
 end function
 
 ' One report from the player: {state, position, copy, others, item, marked}. The first one looks for
-' the title on the other server, so playing never waits for that; the answer hands every copy back
+' the title on the other servers, so playing never waits for that; the answer hands every copy back
 ' for the next report. Watched, at 90 percent, is said once.
 function opPlayReport(request as object) as object
     copy = request.copy
@@ -223,7 +234,7 @@ function opPlayReport(request as object) as object
             ' Plex marks what it plays itself; the others are told.
             copies = []
             copies.append(others)
-            if msIsEmbyKey(copy.key) then copies.push(copy)
+            if msIsTaggedKey(copy.key) then copies.push(copy)
             states = []
             for i = 1 to copies.count()
                 states.push("watched")
@@ -236,38 +247,57 @@ function opPlayReport(request as object) as object
     return result
 end function
 
-' The same title on the other server, for a title one server is playing: a movie by its TMDB id, an
+' The same title on the other servers, for a title one server is playing: a movie by its TMDB id, an
 ' episode by its show's and its season and number. Nothing is asked with one server set up.
 function otherCopies(item as dynamic) as object
-    if type(item) <> "roAssociativeArray" or not msHasEmby(m.store) or not msHasPlex(m.store) then return []
-    emby = msIsEmbyKey(item.ratingKey)
-    found = invalid
+    if type(item) <> "roAssociativeArray" then return []
+    playing = msKeyLabel(msText(item.ratingKey))
+    others = []
+    for each kind in msKindsOn(m.store)
+        if kind <> playing then others.push(kind)
+    end for
+    if others.count() = 0 then return []
+    title = item
+    plexType = "movie"
     if item.plexType = "episode"
         if msText(item.showKey) = "" or msNumber(item.episode) <= 0 then return []
-        if emby then show = embyItem(item.showKey) else show = msPlexItems(plexGet("/library/metadata/" + item.showKey + "?includeGuids=1"))[0]
-        if show = invalid or show.tmdbId = "" then return []
-        other = findOther(emby, "show", show)
-        if other = invalid then return []
-        if emby then list = msPlexItems(plexGet("/library/metadata/" + other.ratingKey + "/allLeaves")) else list = embyEpisodes(other.ratingKey)
-        found = msPlexEpisode(list, item.season, item.episode)
-    else if msText(item.tmdbId) <> ""
-        found = findOther(emby, "movie", item)
-    else if not emby
+        if playing <> "Plex" then title = embyItem(item.showKey) else title = msPlexItems(plexGet("/library/metadata/" + item.showKey + "?includeGuids=1"))[0]
+        plexType = "show"
+    else if msText(item.tmdbId) = "" and playing = "Plex"
         ' The item was read for playing, without its ids.
-        full = msPlexItems(plexGet("/library/metadata/" + item.ratingKey + "?includeGuids=1"))[0]
-        if full <> invalid and full.tmdbId <> "" then found = findOther(emby, "movie", full)
+        title = msPlexItems(plexGet("/library/metadata/" + item.ratingKey + "?includeGuids=1"))[0]
     end if
-    if found = invalid then return []
-    print "AerioTV media: also telling "; msKeyLabel(found.ratingKey)
-    return [newCopy(found)]
+    if title = invalid or msText(title.tmdbId) = "" then return []
+    ' With two others to look on, both are asked at once.
+    if others.count() > 1
+        ask = {}
+        plexAsk = []
+        for each kind in others
+            if kind = "Plex" then plexAsk.push("/library/sections") else ask[kind] = embySearchPaths(msSearchTitle(title.title), plexType, 50, kind)
+        end for
+        askTogether(plexAsk, ask)
+    end if
+    out = []
+    for each kind in others
+        found = findOther(kind, plexType, title)
+        if found <> invalid and plexType = "show"
+            if kind = "Plex" then list = msPlexItems(plexGet("/library/metadata/" + found.ratingKey + "/allLeaves")) else list = embyEpisodes(found.ratingKey)
+            found = msPlexEpisode(list, item.season, item.episode)
+        end if
+        if found <> invalid
+            print "AerioTV media: also telling "; kind
+            out.push(newCopy(found))
+        end if
+    end for
+    return out
 end function
 
-' Plex's copy of an Emby title or the other way, only when both agree on the TMDB id.
-function findOther(emby as boolean, plexType as string, title as object) as dynamic
-    if emby
+' One server's copy of a title another is playing, only when both agree on the TMDB id.
+function findOther(kind as string, plexType as string, title as object) as dynamic
+    if kind = "Plex"
         found = plexFind(plexType, title.tmdbId, title.title, title.year)
     else
-        found = embyFind(plexType, title.tmdbId, title.title, title.year)
+        found = embyFind(plexType, title.tmdbId, title.title, title.year, kind)
     end if
     if found = invalid or found.tmdbId <> title.tmdbId then return invalid
     return found
@@ -276,8 +306,18 @@ end function
 ' ---- Marks ----
 
 function serverIsSetUp(key as string) as boolean
-    if msIsEmbyKey(key) then return msHasEmby(m.store) and msKeyTag(key) = embyTag()
-    return msHasPlex(m.store)
+    kind = msKeyLabel(key)
+    if kind = "Plex" then return msHasPlex(m.store)
+    return msHasAccount(m.store, kind) and msKeyTag(key) = embyTag(kind)
+end function
+
+' What a server's Continue Watching knows a title by: the request's own word for that server, else
+' the title's key.
+function hideKey(request as object, key as string) as string
+    for each hide in [msText(request.hide), msText(request.hideAlso)]
+        if hide <> "" and msKeyTag(hide) = msKeyTag(key) then return hide
+    end for
+    return key
 end function
 
 ' Watched, unwatched or off Continue Watching, on every server that has the title.
@@ -291,10 +331,11 @@ function markEverywhere(request as object) as object
     if request.mark = "removeContinue"
         lists = []
         for each key in keys
-            if msIsEmbyKey(key)
-                hide = msText(request.hide)
-                if hide = "" then hide = key
-                m.store = msStoreWrite({embyHidden: msGoingHide(m.store.embyHidden, hide, msNow())})
+            if msIsTaggedKey(key)
+                field = lcase(msKeyLabel(key)) + "Hidden"
+                changes = {}
+                changes[field] = msGoingHide(m.store[field], hideKey(request, key), msNow())
+                m.store = msStoreWrite(changes)
                 result.ok = true
             else
                 lists.push([plexStep("/actions/removeFromContinueWatching?ratingKey=" + msEncode(key), "PUT")])
@@ -327,25 +368,35 @@ function playlistCopies(request as object) as object
         title = msText(request.seriesTitle)
         plexType = "show"
     end if
-    askTogether(["/library/sections"], embySearchPaths(msSearchTitle(title), plexType, 50))
+    askTogether(["/library/sections"], searchPathsAll(msSearchTitle(title), plexType, 50))
     out = []
     if msHasPlex(m.store)
         found = playlistTarget(request)
         if found <> invalid then out.push(found)
     end if
-    found = invalid
-    if request.kind = "episode"
-        show = embyFind("show", msText(request.seriesTmdbId), title, 0)
-        if show <> invalid then found = msPlexEpisode(embyEpisodes(show.ratingKey), msNumber(request.season), msNumber(request.episode))
-    else
-        found = embyFind("movie", msText(request.tmdbId), title, msNumber(request.year))
-    end if
-    ' In the servers' name order, so a tie goes to Emby's.
-    if found <> invalid then out.unshift({ratingKey: found.ratingKey, duration: found.duration, offset: found.viewOffset, seenAt: found.seenAt, viewCount: found.viewCount})
+    others = msOthersOn(m.store)
+    hits = {}
+    ask = {}
+    for each kind in others
+        if request.kind = "episode"
+            hits[kind] = embyFind("show", msText(request.seriesTmdbId), title, 0, kind)
+            if hits[kind] <> invalid then ask[kind] = [embyEpisodesPath(hits[kind].ratingKey)]
+        else
+            hits[kind] = embyFind("movie", msText(request.tmdbId), title, msNumber(request.year), kind)
+        end if
+    end for
+    ' The same show on two of them: both episode lists at once.
+    askTogether([], ask)
+    ' In the servers' name order, so a tie goes to the first.
+    for i = others.count() - 1 to 0 step -1
+        found = hits[others[i]]
+        if found <> invalid and request.kind = "episode" then found = msPlexEpisode(embyEpisodes(found.ratingKey), msNumber(request.season), msNumber(request.episode))
+        if found <> invalid then out.unshift({ratingKey: found.ratingKey, duration: found.duration, offset: found.viewOffset, seenAt: found.seenAt, viewCount: found.viewCount})
+    end for
     return out
 end function
 
-' opPlaylistPlayed for a home with Emby: each server that has the title is told, all at once.
+' opPlaylistPlayed for a home with Emby or Jellyfin: each server that has the title is told, all at once.
 function playlistPlayedEverywhere(request as object) as object
     if m.store.playlistWatch = false then return {ok: false, target: invalid}
     position = msNumber(request.position)
@@ -383,7 +434,7 @@ function playlistPlayedEverywhere(request as object) as object
     return result
 end function
 
-' opPlaylistPlexState for a home with Emby: the place of the server that saw the title last.
+' opPlaylistPlexState for a home with Emby or Jellyfin: the place of the server that saw the title last.
 function playlistStateEverywhere(request as object) as object
     failed = {ok: false, key: request.key}
     if m.store.playlistWatch = false then return failed

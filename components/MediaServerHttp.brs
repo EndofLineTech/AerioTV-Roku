@@ -67,14 +67,15 @@ function msTransfer(job as object, port as object) as dynamic
     return transfer
 end function
 
-' This app's version, which Emby lists beside the device.
+' This app's version, which Emby and Jellyfin list beside the device.
 function msAppVersion() as string
     return CreateObject("roAppInfo").getVersion()
 end function
 
-' What answers "who is EmbyServer?" on the home network, asked the way Emby's own apps ask it. Empty
-' when nothing does, or when this network does not pass broadcasts on.
-function msEmbyReplies(timeoutMs as integer) as object
+' What answers "who is EmbyServer?", or Jellyfin's own question, on the home network, asked the way
+' the servers' own apps ask it. Empty when nothing does, or when this network does not pass
+' broadcasts on.
+function msEmbyReplies(question as string, timeoutMs as integer) as object
     out = []
     socket = CreateObject("roDatagramSocket")
     if socket = invalid then return out
@@ -86,7 +87,7 @@ function msEmbyReplies(timeoutMs as integer) as object
         return out
     end if
     socket.notifyReadable(true)
-    if socket.sendStr("who is EmbyServer?") > 0
+    if socket.sendStr(question) > 0
         clock = CreateObject("roTimespan")
         clock.mark()
         while clock.totalMilliseconds() < timeoutMs and out.count() < 24 and not m.top.cancelRequested

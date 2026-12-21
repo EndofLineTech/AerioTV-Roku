@@ -67,9 +67,9 @@ sub onActive()
     m.page.visible = false
     hideTitlePage()
     m.player.visible = false
-    if config.open = "settings" or config.open = "emby" or not msConfigured()
+    if config.open = "settings" or hubKind(msText(config.open)) <> "" or not msConfigured()
         showSettings()
-        if config.open = "emby" then startEmbySignIn()
+        if hubKind(msText(config.open)) <> "" then startEmbySignIn(hubKind(config.open))
     else
         ' Back from the playlist's page: the studio, network, collection or search that was up.
         kept = m.kept
@@ -225,7 +225,7 @@ sub onTaskResult(event as object)
         m.settingSections = invalid
         showSettings()
         if not result.ok then m.pageNote.text = result.message
-    else if left(slot, 4) = "emby"
+    else if hubKind(slot) <> ""
         onEmbyResult(slot, result)
     else if slot = "seerr"
         ' It may have carried a password.
@@ -234,6 +234,8 @@ sub onTaskResult(event as object)
         m.homeRows = {}
         showSettings()
         if result.ok then m.pageNote.text = "Connected" else m.pageNote.text = result.message
+        ' The request server uses another server's account than expected: its password is needed.
+        if msText(result.needs) <> "" then askSeerrPassword(result.address, result.needs)
     end if
 end sub
 
@@ -496,7 +498,7 @@ sub drawRows()
         if hadFocus then m.rows.setFocus(true)
     else
         m.status.text = "Nothing to show yet. Connect Plex or a request server in AerioTV Settings."
-        if msHasEmby(m.store) then m.status.text = "Nothing to show yet. Connect a request server in AerioTV Settings."
+        if msHasOther(m.store) then m.status.text = "Nothing to show yet. Connect a request server in AerioTV Settings."
     end if
     updateCredit()
     if m.wantContent = true and content.getChildCount() > 0 then focusContent()
@@ -946,8 +948,8 @@ sub toggleWatchlist(card as object)
     end if
     ' The Plex watchlist follows, when this profile is signed in to Plex.
     if m.store.plexToken <> "" then runTask("plexWatch", {op: "plexWatch", on: not removing, key: plexKey, kind: card.kind, title: card.title, year: card.year, tmdbId: card.tmdbId})
-    ' So do Emby's favorites, its own list of what to watch.
-    if msHasEmby(m.store) then runTask("embyWatch", {op: "embyWatch", on: not removing, key: msText(card.embyKey), kind: card.kind, title: card.title, year: card.year, tmdbId: card.tmdbId})
+    ' So do Emby's and Jellyfin's favorites, their own lists of what to watch.
+    if msHasOther(m.store) then runTask("embyWatch", {op: "embyWatch", on: not removing, key: msText(card.embyKey), jellyfinKey: msText(card.jellyfinKey), kind: card.kind, title: card.title, year: card.year, tmdbId: card.tmdbId})
     m.homeRows = {}
     if m.view = "title" then drawTitleButtons()
 end sub
@@ -1025,11 +1027,12 @@ sub showSettings()
     drawBadges([])
     m.pageNote.text = ""
     signedIn = m.store.plexToken <> ""
+    others = msOthersOn(m.store)
     lines = ["Plex"]
     if signedIn then lines.push("Signed in as " + m.store.plexUser) else lines.push("Browse and play your Plex libraries in AerioTV.")
     if signedIn
-        lines.push("")
-        lines.push("Server")
+        ' With all three servers set up the page has no room for the heading.
+        if others.count() < 2 then lines.append(["", "Server"])
         if m.store.serverName <> ""
             route = msText(m.store.serverRoute)
             if route <> "" then lines.push(m.store.serverName + " · " + route) else lines.push(m.store.serverName)
@@ -1038,14 +1041,18 @@ sub showSettings()
             lines.push("No server chosen")
         end if
     end if
-    lines.append(embySettingLines(m.store))
+    for each kind in msOtherKinds()
+        lines.append(embySettingLines(m.store, kind))
+    end for
     lines.push("")
     lines.push("Request server")
-    viaEmby = msSeerrViaEmby(m.store)
+    via = msSeerrPasswordKind(m.store)
     if msText(m.store.seerrUrl) <> ""
         lines.push(m.store.seerrUrl + " · " + msSeerrState(m.store))
-    else if viaEmby
-        lines.push("Find and request movies and shows. Signs in with your Emby account; asks for its password once and never keeps it.")
+    else if msSeerrAsksKind(m.store)
+        lines.push("Find and request movies and shows. Signs in with the account it uses; asks for an Emby or Jellyfin password once and never keeps it.")
+    else if via <> ""
+        lines.push("Find and request movies and shows. Signs in with your " + via + " account; asks for its password once and never keeps it.")
     else
         lines.push("Find and request movies and shows. Signs in with your Plex account.")
     end if
@@ -1060,9 +1067,11 @@ sub showSettings()
         if m.store.serverName = "" then label = "Choose Server"
         actions.push({label: plexActionLabel(m.store, label), id: "chooseServer"})
     end if
-    actions.append(embySettingActions(m.store))
-    if signedIn or viaEmby
-        if viaEmby and msText(m.store.seerrUrl) <> "" and msText(m.store.seerrCookie) = "" then actions.push({label: "Sign In with Emby", id: "seerrEmby"})
+    for each kind in msOtherKinds()
+        actions.append(embySettingActions(m.store, kind))
+    end for
+    if signedIn or via <> ""
+        if via <> "" and msText(m.store.seerrUrl) <> "" and msText(m.store.seerrCookie) = "" then actions.push({label: "Sign In with " + via, id: "seerr" + via})
         actions.push({label: "Request Server Address", id: "address"})
         homeAddress = msText(m.store.seerrLocal)
         if homeAddress = "" then homeAddress = "Not set"
@@ -1088,8 +1097,10 @@ sub showSettings()
         end if
         actions.push({label: "Update Plex from playlist playback: " + msOnOff(m.store.playlistWatch <> false), id: "playlistWatch"})
     end if
-    actions.append(embyLibraryActions(m.store))
-    if msHasEmby(m.store) and not msHasPlex(m.store) then actions.push({label: "Update Emby from playlist playback: " + msOnOff(m.store.playlistWatch <> false), id: "playlistWatch"})
+    for each kind in others
+        actions.append(embyLibraryActions(m.store, kind))
+    end for
+    if others.count() > 0 and not msHasPlex(m.store) then actions.push({label: "Update " + others.join(" and ") + " from playlist playback: " + msOnOff(m.store.playlistWatch <> false), id: "playlistWatch"})
     if msConfigured() then actions.push({label: "Browse Libraries", id: "browse"})
     at = 0
     if m.actionList <> invalid and m.view = "settings" then at = m.actions.itemFocused
@@ -1198,9 +1209,10 @@ sub onAddressText()
     text = takeText()
     m.actions.setFocus(true)
     if text = "" then return
-    if msSeerrViaEmby(m.store)
-        m.seerrAddress = text
-        askSecret("Emby Password. It is sent to the request server once and never kept.", "onSeerrPassword")
+    ' With several servers the request server is asked first which one's account it uses.
+    via = msSeerrPasswordKind(m.store)
+    if via <> "" and not msSeerrAsksKind(m.store)
+        askSeerrPassword(text, via)
         return
     end if
     m.pageNote.text = "Connecting..."
@@ -1248,10 +1260,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
         if m.view = "title"
             closeTitle()
         else if m.view = "settings"
+            if leaveJellyfinCode() then return true
             stopEmbyCode()
             msDropUnfinishedSignIn()
             m.store = msStoreRead()
-            if msConfigured() and m.top.config.open <> "settings" and m.top.config.open <> "emby" then showBrowse() else m.top.exitRequested = true
+            if msConfigured() and m.top.config.open <> "settings" and hubKind(msText(m.top.config.open)) = "" then showBrowse() else m.top.exitRequested = true
         else if not m.subs.active and not m.kinds.active
             m.subs.active = true
         else

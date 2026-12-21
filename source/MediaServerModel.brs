@@ -1,4 +1,4 @@
-' Media server (Plex, Emby) and request server (Overseerr/Jellyseerr) rules with no I/O.
+' Media server (Plex, Emby, Jellyfin) and request server (Overseerr/Jellyseerr) rules with no I/O.
 ' Wording, badges and matching mirror the Android app.
 
 function msText(value as dynamic) as string
@@ -239,15 +239,15 @@ end function
 
 ' One title, whichever server it came from.
 function msCard(values as object) as object
-    card = {key: "", kind: "movie", title: "", year: 0, tmdbId: "", poster: "", overview: "", ratingKey: "", playlistId: "", status: 0, downloading: false, percent: -1, badge: "", progress: 0.0, subtitle: "", rating: 0.0, embyKey: ""}
+    card = {key: "", kind: "movie", title: "", year: 0, tmdbId: "", poster: "", overview: "", ratingKey: "", playlistId: "", status: 0, downloading: false, percent: -1, badge: "", progress: 0.0, subtitle: "", rating: 0.0, embyKey: "", jellyfinKey: ""}
     card.append(values)
     if card.key = ""
         if card.tmdbId <> ""
             card.key = card.kind + ":" + card.tmdbId
         else if card.ratingKey <> ""
             card.key = "plex:" + card.ratingKey
-        else if card.embyKey <> ""
-            card.key = card.embyKey
+        else if msTaggedKey(card) <> ""
+            card.key = msTaggedKey(card)
         else
             card.key = "playlist:" + card.playlistId
         end if
@@ -285,7 +285,7 @@ function msBadgeKind(text as string) as string
     if text = "Requested" then return "requested"
     if text = "In Playlist" then return "playlist"
     if left(text, 11) = "Downloading" or right(text, 1) = "%" then return "downloading"
-    if instr(1, text, "Plex") > 0 or instr(1, text, "Emby") > 0 or instr(1, text, "Media Server") > 0 or right(text, 9) = "Available" or text = "Ready" or left(text, 3) = "New" then return "available"
+    if instr(1, text, "Plex") > 0 or instr(1, text, "Emby") > 0 or instr(1, text, "Jellyfin") > 0 or instr(1, text, "Media Server") > 0 or right(text, 9) = "Available" or text = "Ready" or left(text, 3) = "New" then return "available"
     return "other"
 end function
 

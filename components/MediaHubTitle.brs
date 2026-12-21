@@ -166,16 +166,16 @@ end function
 sub onButton()
     id = m.buttons.selection
     card = m.card
-    if id = "more"
+    copy = m.serverPlays[id]
+    if copy <> invalid
+        play(copy.ratingKey, copy.viewOffset)
+    else if id = "more"
         openPicker("more", "More", moreItems(), 0)
     else if id = "watchlist"
         toggleWatchlist(card)
     else if id = "playlist" or id = "playlistEpisodes"
         m.kept = {kind: m.kind, scope: m.top.config.scope, sub: m.sub, query: m.query, list: m.listCard}
         m.top.playlistRequested = {kind: card.kind, id: card.playlistId, query: card.title, play: id = "playlist"}
-    else if id = "plex" or id = "emby"
-        item = m.serverPlays[id]
-        if item <> invalid then play(item.ratingKey, item.viewOffset)
     else if id = "request"
         seasons = []
         if card.kind = "series"
@@ -215,7 +215,7 @@ sub onTitleMore(item as object)
         m.titleNote.text = "On TMDB: themoviedb.org/" + path + "/" + card.tmdbId
     else if item.id = "removeContinue"
         keys = msGoingKeys(m.title)
-        if keys.count() > 0 then runTask("mark", msMarkRequest("removeContinue", keys, msText(card.embyKey)))
+        if keys.count() > 0 then runTask("mark", msMarkRequest("removeContinue", keys, msText(card.embyKey), msText(card.jellyfinKey)))
     else if item.id = "dismiss"
         dismissReady(card)
         drawTitleButtons()
@@ -351,7 +351,7 @@ sub drawEpisodes()
     opensAt = msPageEpisode(m.title)
     for i = 0 to m.shownEpisodes.count() - 1
         row.createChild("ContentNode").addFields({episode: m.shownEpisodes[i]})
-        if opensAt <> invalid and (m.shownEpisodes[i].ratingKey = opensAt.ratingKey or msText(m.shownEpisodes[i].plexKey) = opensAt.ratingKey) then at = i
+        if opensAt <> invalid and msKeySet(msEpisodeKeys(m.shownEpisodes[i]))[opensAt.ratingKey] <> invalid then at = i
     end for
     entry = msEpisodeEntry(m.shownEpisodes)
     if entry >= 0 then at = entry

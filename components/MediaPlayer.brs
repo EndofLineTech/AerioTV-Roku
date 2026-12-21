@@ -1,4 +1,4 @@
-' Plays a Plex or Emby title: the original file when this Roku can, else a stream the server prepares.
+' Plays a Plex, Emby or Jellyfin title: the original file when this Roku can, else a stream the server prepares.
 ' Reports progress back, offers Skip Intro, and lowers quality when playback keeps stalling.
 
 sub init()
@@ -31,7 +31,7 @@ sub onItem(event as object)
         return
     end if
     m.source = result
-    ' In a home with Emby every server that has the title hears about it, in order.
+    ' In a home with Emby or Jellyfin every server that has the title hears about it, in order.
     m.book = invalid
     if result.session <> invalid then m.book = playbackBook(result)
     m.quality = 0
@@ -48,7 +48,7 @@ sub start(position as integer)
     item = m.source.item
     kbps = msQualities()[m.quality].kbps
     content = CreateObject("roSGNode", "ContentNode")
-    if msIsEmbyKey(item.ratingKey)
+    if msIsTaggedKey(item.ratingKey)
         stream = msEmbyStream(m.source, kbps, m.forceTranscode)
         m.transcoding = stream.transcoding
         content.url = stream.url
@@ -110,7 +110,7 @@ end sub
 sub tellServers(state as string)
     if not m.playing then return
     if m.book <> invalid
-        tellInOrder(m.source.session, state, m.lastPosition, {op: "playReport", transcoding: m.transcoding and msIsEmbyKey(m.source.item.ratingKey)}, m.book)
+        tellInOrder(m.source.session, state, m.lastPosition, {op: "playReport", transcoding: m.transcoding and msIsTaggedKey(m.source.item.ratingKey)}, m.book)
         return
     end if
     m.reporter = CreateObject("roSGNode", "MediaServerTask")

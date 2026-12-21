@@ -67,17 +67,17 @@ function letterReaders(kind as string, known as object, missed as object) as obj
     out = []
     plexType = "movie"
     if kind = "series" then plexType = "show"
-    askTogether(["/library/sections"], [embyViewsPath()])
-    if msHasEmby(m.store)
-        views = embyGet(embyViewsPath())
-        if views = invalid then missed.push("Emby did not answer")
-        for each view in msEmbyViewsOn(msEmbyViews(views), msEmby(m.store).libraries)
-            id = msServerKey(embyTag(), view.id)
+    askTogether(["/library/sections"], viewPathsAll())
+    for each server in msOthersOn(m.store)
+        views = embyGet(embyViewsPath(server), server)
+        if views = invalid then missed.push(server + " did not answer")
+        for each view in msEmbyViewsOn(msEmbyViews(views), msAccount(m.store, server).libraries)
+            id = msServerKey(embyTag(server), view.id)
             if view.kind = plexType
-                if serverRowsReady(kind, id, known) then out.push({id: id}) else missed.push("Emby did not answer")
+                if serverRowsReady(kind, id, known) then out.push({id: id}) else missed.push(server + " did not answer")
             end if
         end for
-    end if
+    end for
     listed = plexGet("/library/sections")
     if listed = invalid and msHasPlex(m.store) then missed.push("Plex did not answer")
     for each section in msSectionsOn(msPlexSections(listed), msArray(m.store.disabledLibraries))
@@ -444,7 +444,7 @@ end function
 
 ' ---- A media server's titles, kept in the app's own order ----
 
-' Plex and Emby file "The Thing" under T or H as the server or its owner chose, so their titles are read
+' The media servers file "The Thing" under T or H as the server or its owner chose, so their titles are read
 ' once and sorted here. Kept for ten minutes, and only for the screen that asked: another profile may
 ' see other titles.
 function serverRowsReady(kind as string, id as string, known as object) as boolean
@@ -485,12 +485,13 @@ end function
 ' 500 titles of one library: {items, ended}, or invalid when the server did not answer. The end is told
 ' from what the server counted: an entry the app cannot use does not make a page the last one.
 function serverPage(kind as string, id as string, start as integer) as dynamic
-    if msIsEmbyKey(id)
+    if msIsTaggedKey(id)
+        server = msKeyLabel(id)
         plexType = "movie"
         if kind = "series" then plexType = "show"
-        body = embyGet(embyLibraryPath(msKeyId(id), plexType, start, 500), 30000)
+        body = embyGet(embyLibraryPath(msKeyId(id), plexType, start, 500, "titleAsc", server), server, 30000)
         if body = invalid then return invalid
-        return {items: msEmbyItems(body, embyTag()), ended: start + 500 >= msNumber(msMap(body).TotalRecordCount)}
+        return {items: msEmbyItems(body, embyTag(server)), ended: start + 500 >= msNumber(msMap(body).TotalRecordCount)}
     end if
     number = "1"
     if kind = "series" then number = "2"
@@ -500,7 +501,7 @@ function serverPage(kind as string, id as string, start as integer) as dynamic
 end function
 
 function serverRowsPath(id as string) as string
-    if msIsEmbyKey(id) then return "cachefs:/media-" + id.replace(":", "-") + ".json"
+    if msIsTaggedKey(id) then return "cachefs:/media-" + id.replace(":", "-") + ".json"
     return "cachefs:/media-plex-" + id + ".json"
 end function
 
@@ -516,7 +517,7 @@ end function
 
 function serverRowCard(row as object) as object
     item = {title: row[0], year: row[1], ratingKey: row[2], tmdbId: row[3], thumb: row[4], rating: row[5], viewOffset: row[6], duration: row[7], plexType: row[8], favorite: row[9], overview: ""}
-    if msIsEmbyKey(row[2]) then card = msEmbyCard(item, msText(msEmby(m.store).address)) else card = msPlexCard(item, serverRef())
+    if msIsTaggedKey(row[2]) then card = msEmbyCard(item, msText(msAccount(m.store, msKeyLabel(row[2])).address)) else card = msPlexCard(item, serverRef())
     card.badge = msBadge(card)
     return card
 end function

@@ -85,7 +85,7 @@ function msWatchEntry(card as object) as object
     for each name in ["kind", "title", "year", "tmdbId", "poster", "ratingKey", "playlistId"]
         entry[name] = card[name]
     end for
-    msTakeEmbyKey(entry, card)
+    msTakeServerKeys(entry, card)
     return entry
 end function
 
@@ -393,7 +393,7 @@ function msMergePlace(merge as object, all as object, card as object) as boolean
         for each name in ["playlistId", "ratingKey", "tmdbId", "poster"]
             if hit[name] = "" then hit[name] = card[name]
         end for
-        msTakeEmbyKey(hit, card)
+        msTakeServerKeys(hit, card)
         hit.badge = msBadge(hit)
     end if
     for each key in keys

@@ -1,55 +1,53 @@
-' Emby's side of MediaServerTask: signing in, asking, and what each screen reads from it. Everything
-' here does nothing, and asks nothing, until someone signs in to Emby.
+' Emby's and Jellyfin's side of MediaServerTask: signing in, asking, and what each screen reads from
+' them. Jellyfin grew out of Emby and shares nearly all of this; kind says which of the two, and is
+' Emby where nothing says otherwise. Everything here does nothing, and asks nothing, until someone
+' signs in to that server.
 
 ' ---- Asking ----
 
-function embyHeaders(token as string) as object
-    return msEmbyHeaders(m.store.clientId, msAppVersion(), token)
+' device is this Roku unless a Jellyfin sign-in names a new one (jellyfinDevice).
+function embyHeaders(token as string, kind = "Emby" as string, device = "" as string) as object
+    if device = "" then device = m.store.clientId
+    return msServerHeaders(kind, device, msAppVersion(), token)
 end function
 
 ' A request to an address that is not signed in to yet.
-function embyAsk(method as string, address as string, path as string, token = "" as string, body = "" as string, timeoutMs = 15000 as integer) as object
-    headers = embyHeaders(token)
+function embyAsk(method as string, address as string, path as string, token = "" as string, body = "" as string, timeoutMs = 15000 as integer, kind = "Emby" as string, device = "" as string) as object
+    headers = embyHeaders(token, kind, device)
     if body <> "" then headers["Content-Type"] = "application/json"
-    return msHttp(method, address + "/emby" + path, headers, body, timeoutMs)
+    return msHttp(method, msServerRoot(kind, address) + path, headers, body, timeoutMs)
 end function
 
 function msAnswered(response as object) as boolean
     return response.status >= 200 and response.status <= 299
 end function
 
-function embyTag() as string
-    return msEmbyTag(msText(msEmby(m.store).id))
+function embyTag(kind = "Emby" as string) as string
+    return msServerTag(kind, msText(msAccount(m.store, kind).id))
 end function
 
-function embyUserPath() as string
-    return "/Users/" + msEncode(msText(msEmby(m.store).userId))
+' One of this user's lists (msUserPath).
+function embyUserPath(kind as string, list as string, query as string) as string
+    return msUserPath(kind, msText(msAccount(m.store, kind).userId), list, query)
 end function
 
-' One change on the server signed in to.
-function embySend(method as string, path as string, body = "" as string, timeoutMs = 8000 as integer) as boolean
-    if not msHasEmby(m.store) then return false
-    emby = msEmby(m.store)
-    return msAnswered(embyAsk(method, emby.address, path, emby.token, body, timeoutMs))
-end function
-
-function embyGet(path as string, timeoutMs = 15000 as integer) as dynamic
-    if not msHasEmby(m.store) then return invalid
-    response = takeAhead(embyTag(), path)
+function embyGet(path as string, kind = "Emby" as string, timeoutMs = 15000 as integer) as dynamic
+    if not msHasAccount(m.store, kind) then return invalid
+    response = takeAhead(embyTag(kind), path)
     if response = invalid
-        emby = msEmby(m.store)
-        response = embyAsk("GET", emby.address, path, emby.token, "", timeoutMs)
+        account = msAccount(m.store, kind)
+        response = embyAsk("GET", account.address, path, account.token, "", timeoutMs, kind)
     end if
-    noteSilent(embyTag(), response)
+    noteSilent(embyTag(kind), response)
     if not msAnswered(response) then return invalid
     return response.data
 end function
 
-' Asks both servers at once, so the slower one is the only wait. The answers are kept for the
-' plexGet and embyGet that read them next. Without Emby it does nothing: a Plex home asks exactly
-' as it always has.
-sub askTogether(plexPaths as object, embyPaths as object, timeoutMs = 15000 as integer)
-    if not msHasEmby(m.store) then return
+' Asks every server at once, so the slowest one is the only wait. others is {Emby: paths, Jellyfin:
+' paths}. The answers are kept for the plexGet and embyGet that read them next. In a home with only
+' Plex it does nothing: that home asks exactly as it always has.
+sub askTogether(plexPaths as object, others as object, timeoutMs = 15000 as integer)
+    if not msHasOther(m.store) then return
     if m.ahead = invalid then m.ahead = {}
     jobs = []
     names = []
@@ -59,10 +57,12 @@ sub askTogether(plexPaths as object, embyPaths as object, timeoutMs = 15000 as i
             jobs.push({method: "GET", url: m.store.serverUri + path, headers: plexHeaders(m.store.serverToken), body: ""})
         end for
     end if
-    emby = msEmby(m.store)
-    for each path in embyPaths
-        names.push(embyTag() + "|" + path)
-        jobs.push({method: "GET", url: emby.address + "/emby" + path, headers: embyHeaders(emby.token), body: ""})
+    for each kind in msOthersOn(m.store)
+        account = msAccount(m.store, kind)
+        for each path in msArray(others[kind])
+            names.push(embyTag(kind) + "|" + path)
+            jobs.push({method: "GET", url: msServerRoot(kind, account.address) + path, headers: embyHeaders(account.token, kind), body: ""})
+        end for
     end for
     ' One request gains nothing from going ahead.
     if jobs.count() < 2 then return
@@ -85,7 +85,7 @@ end function
 ' or a missing title is an answer.
 sub noteSilent(tag as string, response as object)
     if response.status > 0 and response.status < 500 then return
-    if not msHasEmby(m.store) then return
+    if not msHasOther(m.store) then return
     if m.silent = invalid then m.silent = []
     for each known in m.silent
         if known = tag then return
@@ -93,14 +93,29 @@ sub noteSilent(tag as string, response as object)
     m.silent.push(tag)
 end sub
 
+function serverSilent(tag as string) as boolean
+    for each known in msArray(m.silent)
+        if known = tag then return true
+    end for
+    return false
+end function
+
 ' ---- Signing in ----
 
+' "Jellyfin" when a request says so, else Emby.
+function requestKind(request as object) as string
+    if msText(request.service) = "Jellyfin" then return "Jellyfin"
+    return "Emby"
+end function
+
 ' Servers on the home network, once each.
-function opEmbyFind() as object
+function opEmbyFind(kind = "Emby" as string) as object
+    question = "who is EmbyServer?"
+    if kind = "Jellyfin" then question = "Who is JellyfinServer?"
     servers = []
     seen = {}
-    for each reply in msEmbyReplies(2000)
-        server = msEmbyFound(reply)
+    for each reply in msEmbyReplies(question, 2000)
+        server = msEmbyFound(reply, kind)
         if server <> invalid and seen[server.id] = invalid
             seen[server.id] = true
             servers.push(server)
@@ -112,14 +127,24 @@ end function
 ' The server at an address someone typed, with the users it shows. A server found on the network or
 ' picked before comes here too, by its address.
 function opEmbyServer(request as object) as object
-    failed = {ok: false, message: "No Emby server answered at that address. Check it and try again."}
+    kind = requestKind(request)
+    failed = {ok: false, message: "No " + kind + " server answered at that address. Check it and try again."}
     address = msEmbyAddress(msText(request.address))
     if address = "" then return failed
-    info = msEmbyInfo(embyAsk("GET", address, "/System/Info/Public", "", "", 4000).data)
+    info = msEmbyInfo(embyAsk("GET", address, "/System/Info/Public", "", "", 4000, kind).data, kind)
     if info = invalid then return failed
-    ' A server that hides its users still signs in by name.
-    users = msEmbyUsers(embyAsk("GET", address, "/Users/Public").data)
-    return {ok: true, server: {id: info.id, name: info.name, address: address}, users: users}
+    server = {id: info.id, name: info.name, address: address}
+    ' Jellyfin's own code first, unless its owner turned that off or a password was asked for.
+    if kind = "Jellyfin" and not msTrue(request.password)
+        code = jellyfinNewCode(server)
+        if code <> invalid then return {ok: true, server: server, users: [], code: code}
+    end if
+    return {ok: true, server: server, users: embyUsersAt(server, kind)}
+end function
+
+' The users a server shows. One that hides them still signs in by name.
+function embyUsersAt(server as object, kind as string) as object
+    return msEmbyUsers(embyAsk("GET", server.address, "/Users/Public", "", "", 15000, kind).data)
 end function
 
 ' Signs in with a name and password. The password is sent once and never kept.
@@ -127,31 +152,82 @@ function opEmbySignIn(request as object) as object
     userName = msText(request.userName).trim()
     if userName = "" then return {ok: false, message: "Enter a user name."}
     server = request.server
-    response = embyAsk("POST", server.address, "/Users/AuthenticateByName", "", msEmbyLogin(userName, msText(request.password)))
+    kind = requestKind(request)
+    device = ""
+    if kind = "Jellyfin" then device = jellyfinDevice()
+    response = embyAsk("POST", server.address, "/Users/AuthenticateByName", "", msEmbyLogin(userName, msText(request.password)), 15000, kind, device)
     signedIn = msEmbySignedIn(response.data)
     if not msAnswered(response) or signedIn = invalid
-        if response.status = 0 or response.status >= 500 then return {ok: false, message: embyUnreachable(msText(server.name))}
-        return {ok: false, message: "Emby did not accept that name and password. Check them and try again."}
+        if response.status = 0 or response.status >= 500 then return {ok: false, message: embyUnreachable(msText(server.name), kind)}
+        return {ok: false, message: kind + " did not accept that name and password. Check them and try again."}
     end if
-    keepEmby({id: signedIn.serverId, name: server.name, address: server.address, token: signedIn.token, userId: signedIn.userId, userName: signedIn.userName})
+    keepEmby({id: signedIn.serverId, name: server.name, address: server.address, token: signedIn.token, userId: signedIn.userId, userName: signedIn.userName}, kind)
     return {ok: true, name: server.name}
 end function
 
-function embyUnreachable(name as string) as string
-    return "Could not reach " + msEmbyName(name) + ". Check that it is on, then try again."
+function embyUnreachable(name as string, kind = "Emby" as string) as string
+    return "Could not reach " + msEmbyName(name, kind) + ". Check that it is on, then try again."
 end function
 
 ' The sign-in, kept for the profile in use. The time lets a newer one from another device win.
-sub keepEmby(emby as object)
-    m.store = msStoreWrite({emby: emby, embyAt: msTime(msNow()) * 1000})
-    print "AerioTV media: emby server by "; msEmbyRoute(emby.address)
+sub keepEmby(account as object, kind = "Emby" as string)
+    changes = {}
+    changes[lcase(kind)] = account
+    changes[lcase(kind) + "At"] = msTime(msNow()) * 1000
+    m.store = msStoreWrite(changes)
+    print "AerioTV media: "; lcase(kind); " server by "; msEmbyRoute(account.address)
 end sub
 
 ' Every movie and show library on the server, for Setup's toggles.
-function opEmbySections() as object
-    body = embyGet(embyViewsPath())
+function opEmbySections(kind = "Emby" as string) as object
+    body = embyGet(embyViewsPath(kind), kind)
     if body = invalid then return {ok: false, sections: []}
     return {ok: true, sections: msEmbyViews(body)}
+end function
+
+' ---- Quick Connect: a code entered in a Jellyfin app that is signed in ----
+
+' A Jellyfin server signs a user out of the device they signed in on before, so each sign-in is a new
+' device to it; otherwise two AerioTV profiles, or one signing in again, would end each other's. The
+' token then works from this Roku's own id. AerioTV never signs a user out of the server either.
+function jellyfinDevice() as string
+    return CreateObject("roDeviceInfo").getRandomUUID()
+end function
+
+' A new code, {code, secret, device}, or invalid when the server gives none.
+function jellyfinNewCode(server as object) as dynamic
+    offered = embyAsk("GET", server.address, "/QuickConnect/Enabled", "", "", 15000, "Jellyfin")
+    if not msAnswered(offered) or lcase(offered.body.trim()) <> "true" then return invalid
+    device = jellyfinDevice()
+    response = embyAsk("POST", server.address, "/QuickConnect/Initiate", "", "", 15000, "Jellyfin", device)
+    if not msAnswered(response) then return invalid
+    code = msJellyfinCode(response.data)
+    if code <> invalid then code.device = device
+    return code
+end function
+
+' Asked every few seconds while a code shows: {server, code, tries}. The answer is a sign-in (ok and
+' name), nothing yet (no message), a new code when one ran out, or after the third the users to pick
+' from, with why.
+function opJellyfinCodeCheck(request as object) as object
+    server = request.server
+    code = request.code
+    response = embyAsk("GET", server.address, "/QuickConnect/Connect?secret=" + msEncode(code.secret), "", "", 15000, "Jellyfin", code.device)
+    state = msJellyfinCodeState(response.status, response.data)
+    if state = "waiting" then return {ok: false, message: ""}
+    if state = "gone"
+        if msNumber(request.tries) < 3
+            fresh = jellyfinNewCode(server)
+            if fresh <> invalid then return {ok: false, message: "", code: fresh}
+        end if
+        return {ok: false, message: "That code expired. Sign in with a password, or start again for a new code.", server: server, users: embyUsersAt(server, "Jellyfin")}
+    end if
+    q = chr(34)
+    response = embyAsk("POST", server.address, "/Users/AuthenticateWithQuickConnect", "", "{" + q + "Secret" + q + ":" + msJsonText(code.secret) + "}", 15000, "Jellyfin", code.device)
+    signedIn = msEmbySignedIn(response.data)
+    if not msAnswered(response) or signedIn = invalid then return {ok: false, message: "Jellyfin did not finish signing in with that code. Sign in with a password instead.", server: server, users: embyUsersAt(server, "Jellyfin")}
+    keepEmby({id: signedIn.serverId, name: server.name, address: server.address, token: signedIn.token, userId: signedIn.userId, userName: signedIn.userName}, "Jellyfin")
+    return {ok: true, name: server.name}
 end function
 
 ' ---- Emby Connect: a code entered at emby.media/pin ----
@@ -218,8 +294,9 @@ end function
 ' ---- What each screen reads ----
 
 ' What a list needs to know of each title. Emby leaves the year and the last-played date out unless
-' they are asked for by name.
-function embyFields() as string
+' they are asked for by name; Jellyfin always sends them.
+function embyFields(kind = "Emby" as string) as string
+    if kind = "Jellyfin" then return "ProviderIds,DateCreated"
     return "ProviderIds,DateCreated,ProductionYear,UserDataPlayCount,UserDataLastPlayedDate"
 end function
 
@@ -228,60 +305,70 @@ function embyType(plexType as string) as string
     return "Movie"
 end function
 
-function embyViewsPath() as string
-    return embyUserPath() + "/Views?IncludeExternalContent=false"
+function embyViewsPath(kind = "Emby" as string) as string
+    return embyUserPath(kind, "Views", "IncludeExternalContent=false")
 end function
 
-' A page of one library, by name.
-function embyLibraryPath(view as string, plexType as string, start as integer, size as integer, sort = "titleAsc" as string) as string
-    return embyUserPath() + "/Items?ParentId=" + msEncode(view) + "&Recursive=true&IncludeItemTypes=" + embyType(plexType) + "&Fields=" + embyFields() + "&SortBy=" + msEmbySort(sort) + "&StartIndex=" + start.toStr() + "&Limit=" + size.toStr() + "&EnableImageTypes=Primary&ImageTypeLimit=1&EnableUserData=true"
+' A page of one library, in the chosen order.
+function embyLibraryPath(view as string, plexType as string, start as integer, size as integer, sort = "titleAsc" as string, kind = "Emby" as string) as string
+    return embyUserPath(kind, "Items", "ParentId=" + msEncode(view) + "&Recursive=true&IncludeItemTypes=" + embyType(plexType) + "&Fields=" + embyFields(kind) + "&SortBy=" + msEmbySort(sort) + "&StartIndex=" + start.toStr() + "&Limit=" + size.toStr() + "&EnableImageTypes=Primary&ImageTypeLimit=1&EnableUserData=true")
 end function
 
 ' A whole library in as little as marking other titles needs: names, years and TMDB ids.
-function embyIndexPath(view as string, plexType as string) as string
-    return embyUserPath() + "/Items?ParentId=" + msEncode(view) + "&Recursive=true&IncludeItemTypes=" + embyType(plexType) + "&Fields=ProviderIds,ProductionYear&StartIndex=0&Limit=5000&EnableUserData=false"
+function embyIndexPath(view as string, plexType as string, kind = "Emby" as string) as string
+    fields = "ProviderIds,ProductionYear"
+    if kind = "Jellyfin" then fields = "ProviderIds"
+    return embyUserPath(kind, "Items", "ParentId=" + msEncode(view) + "&Recursive=true&IncludeItemTypes=" + embyType(plexType) + "&Fields=" + fields + "&StartIndex=0&Limit=5000&EnableUserData=false")
 end function
 
-function embyResumePath(plexType as string) as string
-    kind = "Movie"
-    if plexType = "show" then kind = "Episode"
-    return embyUserPath() + "/Items/Resume?IncludeItemTypes=" + kind + "&Fields=" + embyFields() + "&Limit=50&EnableUserData=true"
+function embyResumePath(plexType as string, kind = "Emby" as string) as string
+    wanted = "Movie"
+    if plexType = "show" then wanted = "Episode"
+    return embyUserPath(kind, "Items/Resume", "IncludeItemTypes=" + wanted + "&Fields=" + embyFields(kind) + "&Limit=50&EnableUserData=true")
 end function
 
-function embyNextUpPath() as string
-    return "/Shows/NextUp?UserId=" + msEncode(msText(msEmby(m.store).userId)) + "&Fields=" + embyFields() + "&Limit=50&EnableUserData=true"
+function embyNextUpPath(kind = "Emby" as string) as string
+    ' Jellyfin lists episodes part way here too unless told not to; those come from Resume.
+    more = ""
+    if kind = "Jellyfin" then more = "&EnableResumable=false"
+    return "/Shows/NextUp?UserId=" + msEncode(msText(msAccount(m.store, kind).userId)) + more + "&Fields=" + embyFields(kind) + "&Limit=50&EnableUserData=true"
 end function
 
-function embyLatestPath(view as string, plexType as string) as string
-    kind = "Movie"
+function embyLatestPath(view as string, plexType as string, kind = "Emby" as string) as string
+    wanted = "Movie"
     limit = "40"
     if plexType = "show"
-        kind = "Episode"
+        wanted = "Episode"
         limit = "200"
     end if
-    return embyUserPath() + "/Items/Latest?ParentId=" + msEncode(view) + "&IncludeItemTypes=" + kind + "&GroupItems=false&Limit=" + limit + "&Fields=" + embyFields() + "&EnableImageTypes=Primary&EnableUserData=true"
+    return embyUserPath(kind, "Items/Latest", "ParentId=" + msEncode(view) + "&IncludeItemTypes=" + wanted + "&GroupItems=false&Limit=" + limit + "&Fields=" + embyFields(kind) + "&EnableImageTypes=Primary&EnableUserData=true")
 end function
 
-function embyFavoritesPath() as string
-    return embyUserPath() + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Filters=IsFavorite&Fields=" + embyFields() + "&EnableImageTypes=Primary&ImageTypeLimit=1&Limit=500"
+function embyFavoritesPath(kind = "Emby" as string) as string
+    return embyUserPath(kind, "Items", "Recursive=true&IncludeItemTypes=Movie,Series&Filters=IsFavorite&Fields=" + embyFields(kind) + "&EnableImageTypes=Primary&ImageTypeLimit=1&Limit=500")
 end function
 
+' One title in full. Jellyfin sends everything without being asked.
 function embyItemPath(key as string) as string
-    return embyUserPath() + "/Items/" + msEncode(msKeyId(key)) + "?Fields=" + embyFields() + ",MediaSources,Overview,Chapters"
+    kind = msKeyLabel(key)
+    query = ""
+    if kind <> "Jellyfin" then query = "Fields=" + embyFields() + ",MediaSources,Overview,Chapters"
+    return embyUserPath(kind, "Items/" + msEncode(msKeyId(key)), query)
 end function
 
 function embyEpisodesPath(showKey as string) as string
-    return "/Shows/" + msEncode(msKeyId(showKey)) + "/Episodes?UserId=" + msEncode(msText(msEmby(m.store).userId)) + "&Fields=" + embyFields() + "&EnableUserData=true"
+    kind = msKeyLabel(showKey)
+    return "/Shows/" + msEncode(msKeyId(showKey)) + "/Episodes?UserId=" + msEncode(msText(msAccount(m.store, kind).userId)) + "&Fields=" + embyFields(kind) + "&EnableUserData=true"
 end function
 
-' Titles by name. SearchTerm is from Emby's API reference and has not been tried on a real server
+' Titles by name. SearchTerm is from the servers' API references and has not been tried on a real one
 ' by any AerioTV app, so every caller checks each title it gets back: a server that ignored it could
 ' only find too little, never the wrong title. One path for every library, or one for each library
 ' left on when some are off.
-function embySearchPaths(title as string, plexType as string, limit as integer) as object
-    if title = "" or not msHasEmby(m.store) then return []
-    path = embyUserPath() + "/Items?Recursive=true&IncludeItemTypes=" + embyType(plexType) + "&SearchTerm=" + msEncode(left(title, 120)) + "&Fields=" + embyFields() + "&EnableImageTypes=Primary&ImageTypeLimit=1&EnableUserData=true&Limit=" + limit.toStr()
-    chosen = msEmby(m.store).libraries
+function embySearchPaths(title as string, plexType as string, limit as integer, kind = "Emby" as string) as object
+    if title = "" or not msHasAccount(m.store, kind) then return []
+    path = embyUserPath(kind, "Items", "Recursive=true&IncludeItemTypes=" + embyType(plexType) + "&SearchTerm=" + msEncode(left(title, 120)) + "&Fields=" + embyFields(kind) + "&EnableImageTypes=Primary&ImageTypeLimit=1&EnableUserData=true&Limit=" + limit.toStr())
+    chosen = msAccount(m.store, kind).libraries
     if type(chosen) <> "roArray" then return [path]
     out = []
     for each id in chosen
@@ -290,38 +377,53 @@ function embySearchPaths(title as string, plexType as string, limit as integer) 
     return out
 end function
 
-' Every title those paths found, asked for together.
-function embySearch(title as string, plexType as string, limit as integer) as object
-    paths = embySearchPaths(title, plexType, limit)
-    if not embyAskedAhead(paths) then askTogether([], paths)
-    out = []
-    for each path in paths
-        out.append(embyItems(path))
+' Those paths on each server set up, for askTogether.
+function searchPathsAll(title as string, plexType as string, limit as integer) as object
+    out = {}
+    for each kind in msOthersOn(m.store)
+        out[kind] = embySearchPaths(title, plexType, limit, kind)
     end for
     return out
 end function
 
-function embyAskedAhead(paths as object) as boolean
-    if m.ahead = invalid or paths.count() = 0 then return false
-    return m.ahead[embyTag() + "|" + paths[0]] <> invalid
+' Every title those paths found, asked for together.
+function embySearch(title as string, plexType as string, limit as integer, kind = "Emby" as string) as object
+    paths = embySearchPaths(title, plexType, limit, kind)
+    if not embyAskedAhead(paths, kind)
+        ask = {}
+        ask[kind] = paths
+        askTogether([], ask)
+    end if
+    out = []
+    for each path in paths
+        out.append(embyItems(path, kind))
+    end for
+    return out
 end function
 
-function embyItems(path as string, timeoutMs = 15000 as integer) as object
-    return msEmbyItems(embyGet(path, timeoutMs), embyTag())
+function embyAskedAhead(paths as object, kind = "Emby" as string) as boolean
+    if m.ahead = invalid or paths.count() = 0 then return false
+    return m.ahead[embyTag(kind) + "|" + paths[0]] <> invalid
+end function
+
+function embyItems(path as string, kind = "Emby" as string, timeoutMs = 15000 as integer) as object
+    return msEmbyItems(embyGet(path, kind, timeoutMs), embyTag(kind))
 end function
 
 function embyItem(key as string) as dynamic
-    return msEmbyItem(embyGet(embyItemPath(key)), embyTag())
+    kind = msKeyLabel(key)
+    return msEmbyItem(embyGet(embyItemPath(key), kind), embyTag(kind))
 end function
 
 function embyEpisodes(showKey as string) as object
-    return msEmbyEpisodes(embyGet(embyEpisodesPath(showKey)), embyTag())
+    kind = msKeyLabel(showKey)
+    return msEmbyEpisodes(embyGet(embyEpisodesPath(showKey), kind), embyTag(kind))
 end function
 
 ' The libraries this profile has left on.
-function embyViewsOn() as object
-    if not msHasEmby(m.store) then return []
-    return msEmbyViewsOn(msEmbyViews(embyGet(embyViewsPath())), msEmby(m.store).libraries)
+function embyViewsOn(kind = "Emby" as string) as object
+    if not msHasAccount(m.store, kind) then return []
+    return msEmbyViewsOn(msEmbyViews(embyGet(embyViewsPath(kind), kind)), msAccount(m.store, kind).libraries)
 end function
 
 ' Cards for titles, one per title, each saying where it is.
@@ -329,7 +431,7 @@ function embyCards(items as object) as object
     out = []
     seen = {}
     for each item in items
-        card = msEmbyCard(item, msText(msEmby(m.store).address))
+        card = msEmbyCard(item, msText(msAccount(m.store, msKeyLabel(item.ratingKey)).address))
         if seen[card.key] = invalid
             seen[card.key] = true
             card.badge = msBadge(card)
@@ -339,7 +441,7 @@ function embyCards(items as object) as object
     return out
 end function
 
-' Emby's copy of a title, by TMDB id or by name and year, or invalid.
-function embyFind(plexType as string, tmdbId as string, title as string, year as integer) as dynamic
-    return msPlexCopy(embySearch(msSearchTitle(title), plexType, 50), tmdbId, title, year)
+' That server's copy of a title, by TMDB id or by name and year, or invalid.
+function embyFind(plexType as string, tmdbId as string, title as string, year as integer, kind = "Emby" as string) as dynamic
+    return msPlexCopy(embySearch(msSearchTitle(title), plexType, 50, kind), tmdbId, title, year)
 end function

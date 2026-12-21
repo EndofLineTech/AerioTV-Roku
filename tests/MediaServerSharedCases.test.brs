@@ -60,7 +60,7 @@ end sub
 function syncReadMatches(doc as dynamic, expect as object) as object
     setup = msSyncedSetup(doc)
     mismatches = []
-    for each field in ["plexServerId", "plexServerName", "seerrUrl", "perProfile", "embyServerId", "embyServerName", "embyLibraries", "seerrKind"]
+    for each field in ["plexServerId", "plexServerName", "seerrUrl", "perProfile", "embyServerId", "embyServerName", "embyLibraries", "jellyfinServerId", "jellyfinServerName", "jellyfinLibraries", "seerrKind"]
         if expect.doesExist(field) and tText(setup[field]) <> tText(expect[field]) then mismatches.push(field + " expected " + tText(expect[field]) + ", got " + tText(setup[field]))
     end for
     return mismatches
@@ -84,22 +84,25 @@ sub syncMergeCases()
     syncMerges(tFixture("sync-cases").merges)
 end sub
 
-' The Emby part and which account the request server uses, both in parts older apps skip.
+' The Emby and Jellyfin parts and which account the request server uses, all in parts older apps skip.
 sub syncEmbyCases()
     data = tFixture("sync-cases")
     tCheck(data.emby.count() >= 7, "Emby cases are all there")
-    tEqual(tFixture("emby/views").Items.count() > 0, true, "Emby's recorded answers are readable")
-    merges = []
-    for each entry in data.emby
-        if entry.doc = invalid
-            merges.push(entry)
-        else
-            mismatches = syncReadMatches(entry.doc, entry.expect)
-            sharedCase(entry.name, mismatches.count() = 0, mismatches.join("; "))
-        end if
+    tCheck(data.jellyfin.count() >= 6, "Jellyfin cases are all there")
+    tEqual(tFixture("emby/views").Items.count() > 0 and tFixture("jellyfin/views").Items.count() > 0, true, "both servers' recorded answers are readable")
+    for each group in [data.emby, data.jellyfin]
+        merges = []
+        for each entry in group
+            if entry.doc = invalid
+                merges.push(entry)
+            else
+                mismatches = syncReadMatches(entry.doc, entry.expect)
+                sharedCase(entry.name, mismatches.count() = 0, mismatches.join("; "))
+            end if
+        end for
+        tCheck(merges.count() > 0, "and one of them is a merge")
+        syncMerges(merges)
     end for
-    tCheck(merges.count() > 0, "and one of them is a merge")
-    syncMerges(merges)
 end sub
 
 sub syncMerges(entries as object)

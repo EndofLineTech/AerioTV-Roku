@@ -1,6 +1,7 @@
 ' The optional last step of setup: "Movies and TV from your own servers". One Plex sign-in, the
 ' server picked for you, and the request server found without typing; or Emby, with an Emby Connect
-' code. Skip for Now always works.
+' code; or Jellyfin, found on the home network, with its Quick Connect code. The last page offers the
+' servers not signed in to yet. Skip for Now always works.
 
 ' Shown once per Roku, after phone setup's profiles. Returns false when there is nothing to show.
 function offerMediaServerSetup() as boolean
@@ -48,13 +49,11 @@ sub onMediaSetupChoice(event as object)
     phase = m.msSetup.phase
     if phase = "intro"
         if index = 0
-            m.msSetup.phase = "pin"
-            showMediaSetupDialog("Sign in to Plex", "Contacting Plex...", ["Cancel"])
-            runMediaSetupTask({op: "pinCreate"})
+            startMediaSetupSignIn("Plex")
         else if index = 1 and m.msSetup.emby
-            m.msSetup.phase = "embyPin"
-            showMediaSetupDialog("Sign in to Emby", "Contacting Emby Connect...", ["Enter Server Address", "Cancel"])
-            runMediaSetupTask({op: "embyPin"})
+            startMediaSetupSignIn("Emby")
+        else if index = 2 and m.msSetup.emby
+            startMediaSetupSignIn("Jellyfin")
         else
             finishMediaServerSetup()
         end if
@@ -62,10 +61,14 @@ sub onMediaSetupChoice(event as object)
         ' Typing an address, finding a server at home and picking a user are Settings' own screens.
         finishMediaServerSetup()
         openMediaHub("movie", "emby")
+    else if left(phase, 8) = "jellyfin"
+        onMediaSetupJellyfinChoice(phase, index)
     else if phase = "embyServers" and index < m.msSetup.servers.count()
         m.msSetup.phase = "embyJoin"
         showMediaSetupDialog("Sign in to Emby", "Connecting...", ["Cancel"])
         runMediaSetupTask({op: "embyJoin", server: m.msSetup.servers[index], userId: m.msSetup.connectUser})
+    else if (phase = "found" or phase = "done") and index >= mediaSetupAlsoFrom()
+        startMediaSetupSignIn(m.msSetup.also[index - mediaSetupAlsoFrom()])
     else if phase = "found"
         if index = 0 and m.msSetup.seerrUrl <> ""
             m.msSetup.phase = "seerr"
@@ -82,6 +85,28 @@ sub onMediaSetupChoice(event as object)
         finishMediaServerSetup()
     end if
 end sub
+
+sub startMediaSetupSignIn(kind as string)
+    m.msSetup.append({pin: invalid, embyPin: invalid, jellyfinCode: invalid, tries: 0})
+    if kind = "Plex"
+        m.msSetup.phase = "pin"
+        showMediaSetupDialog("Sign in to Plex", "Contacting Plex...", ["Cancel"])
+        runMediaSetupTask({op: "pinCreate"})
+    else if kind = "Emby"
+        m.msSetup.phase = "embyPin"
+        showMediaSetupDialog("Sign in to Emby", "Contacting Emby Connect...", ["Enter Server Address", "Cancel"])
+        runMediaSetupTask({op: "embyPin"})
+    else
+        m.msSetup.phase = "jellyfinFind"
+        showMediaSetupDialog("Sign in to Jellyfin", "Looking on your network...", ["Enter Server Address", "Cancel"])
+        runMediaSetupTask({op: "embyFind", service: "Jellyfin"})
+    end if
+end sub
+
+' Where the last page's "Also Sign In to ..." buttons start.
+function mediaSetupAlsoFrom() as integer
+    return m.msSetupDialog.buttons.count() - msArray(m.msSetup.also).count()
+end function
 
 sub onMediaSetupClosed(event as object)
     if m.msSetupDialog = invalid then return
@@ -109,7 +134,9 @@ sub onMediaSetupResult(event as object)
     if m.msSetup = invalid then return
     result = event.getData()
     op = result.op
-    if left(op, 4) = "emby"
+    if left(m.msSetup.phase, 8) = "jellyfin"
+        onMediaSetupJellyfin(result)
+    else if left(op, 4) = "emby"
         onMediaSetupEmby(op, result)
     else if op = "pinCreate"
         if not result.ok
@@ -134,17 +161,111 @@ sub onMediaSetupResult(event as object)
             return
         end if
         m.msSetup.serverName = msText(result.name)
-        showMediaSetupDialog("Sign in to Plex", "Looking for a request server...", ["Cancel"])
-        runMediaSetupTask({op: "seerrFind", synced: msText(msHousehold().seerrUrl), playlistUrl: textValue(m.baseUrl)})
+        findMediaSetupRequests("Plex")
     else if op = "seerrFind"
-        m.msSetup.phase = "found"
         m.msSetup.seerrUrl = msText(result.address)
-        copy = msSetupFoundCopy(m.msSetup.serverName, m.msSetup.seerrUrl)
-        showMediaSetupDialog(copy.title, copy.message, copy.buttons)
+        showMediaSetupDone()
     else if op = "seerrSignIn"
         if not result.ok then showNotice(result.message + " You can add it later in Settings.")
         askMediaSetupSameAccount()
     end if
+end sub
+
+sub findMediaSetupRequests(kind as string)
+    showMediaSetupDialog("Sign in to " + kind, "Looking for a request server...", ["Cancel"])
+    runMediaSetupTask({op: "seerrFind", synced: msText(msHousehold().seerrUrl), playlistUrl: textValue(m.baseUrl)})
+end sub
+
+' The last page, naming every server signed in to so far.
+sub showMediaSetupDone()
+    store = msStoreRead()
+    names = {Plex: msText(m.msSetup.serverName), Emby: msText(m.msSetup.embyName), Jellyfin: msText(m.msSetup.jellyfinName)}
+    for each kind in msOthersOn(store)
+        if names[kind] = "" then names[kind] = msText(msAccount(store, kind).name)
+        if names[kind] = "" then names[kind] = "signed in"
+    end for
+    m.msSetup.phase = "done"
+    if names.Plex <> "" then m.msSetup.phase = "found"
+    copy = msSetupDoneCopy(names, msText(m.msSetup.seerrUrl))
+    m.msSetup.also = copy.also
+    showMediaSetupDialog(copy.title, copy.message, copy.buttons)
+end sub
+
+' Emby or Jellyfin is signed in. With Plex signed in too, one more place to look for its request
+' server is known now.
+sub mediaSetupServerDone(kind as string, name as string)
+    m.msSetup[lcase(kind) + "Name"] = name
+    if msText(m.msSetup.serverName) <> "" and msText(m.msSetup.seerrUrl) = ""
+        m.msSetup.phase = "found"
+        findMediaSetupRequests(kind)
+    else
+        showMediaSetupDone()
+    end if
+end sub
+
+' Jellyfin's side of the step: the servers on the home network, then the code. A typed address and a
+' password are Settings' own screens.
+sub onMediaSetupJellyfin(result as object)
+    phase = m.msSetup.phase
+    title = "Sign in to Jellyfin"
+    if phase = "jellyfinFind"
+        m.msSetup.servers = []
+        buttons = []
+        for each server in msArray(result.servers)
+            ' As many as the dialog has room for; Settings lists them all.
+            if buttons.count() < 4
+                m.msSetup.servers.push(server)
+                buttons.push(server.name)
+            end if
+        end for
+        message = "Found on your network"
+        if buttons.count() = 0 then message = "No Jellyfin server answered on your network. Enter its address instead."
+        buttons.append(["Enter Server Address", "Cancel"])
+        m.msSetup.phase = "jellyfinServers"
+        showMediaSetupDialog(title, message, buttons)
+    else if result.op = "embyServer" and not result.ok
+        m.msSetup.phase = "failed"
+        showMediaSetupDialog(title, result.message + " You can sign in later in Settings.", ["Done"])
+    else if result.op = "embyServer" and result.code = invalid
+        ' No code to be had from this server: its users are picked in Settings.
+        openMediaSetupHub()
+    else if result.ok and result.op = "jellyfinCode"
+        stopMediaSetupClock()
+        mediaSetupServerDone("Jellyfin", msText(result.name))
+    else if result.code <> invalid
+        if result.server <> invalid then m.msSetup.jellyfinServer = result.server
+        m.msSetup.jellyfinCode = result.code
+        m.msSetup.codes = msNumber(m.msSetup.codes) + 1
+        m.msSetup.tries = 0
+        showMediaSetupDialog(title, msJellyfinCodeText(result.code.code), ["Use a Password Instead", "Cancel"])
+        startMediaSetupClock()
+    else if msText(result.message) <> ""
+        ' Out of codes.
+        stopMediaSetupClock()
+        m.msSetup.phase = "jellyfinCode"
+        m.msSetup.jellyfinCode = invalid
+        showMediaSetupDialog(title, result.message, ["Use a Password Instead", "Cancel"])
+    end if
+end sub
+
+sub onMediaSetupJellyfinChoice(phase as string, index as integer)
+    servers = 0
+    if phase = "jellyfinServers" then servers = m.msSetup.servers.count()
+    if index < servers
+        m.msSetup.phase = "jellyfinCode"
+        m.msSetup.codes = 0
+        showMediaSetupDialog("Sign in to Jellyfin", "Connecting...", ["Use a Password Instead", "Cancel"])
+        runMediaSetupTask({op: "embyServer", service: "Jellyfin", address: m.msSetup.servers[index].address})
+    else if index = servers
+        openMediaSetupHub()
+    else
+        finishMediaServerSetup()
+    end if
+end sub
+
+sub openMediaSetupHub()
+    finishMediaServerSetup()
+    openMediaHub("movie", "jellyfin")
 end sub
 
 ' Emby's side of the step. A request server is added later in Settings, since signing in to it with
@@ -178,8 +299,7 @@ sub onMediaSetupEmby(op as string, result as object)
         buttons.push("Cancel")
         showMediaSetupDialog("Sign in to Emby", "Choose a server", buttons)
     else
-        m.msSetup.phase = "done"
-        showMediaSetupDialog("You're set up", "Emby: " + msText(result.name) + chr(10) + "You can add a request server later in Settings.", ["Done"])
+        mediaSetupServerDone("Emby", msText(result.name))
     end if
 end sub
 
@@ -196,7 +316,7 @@ sub askMediaSetupSameAccount()
         return
     end if
     m.msSetup.phase = "same"
-    copy = msSetupSameAccountCopy()
+    copy = msSetupSameAccountCopy(msHasOther(msStoreRead()))
     showMediaSetupDialog(copy.title, copy.message, copy.buttons)
 end sub
 
@@ -216,7 +336,7 @@ sub stopMediaSetupClock()
 end sub
 
 sub onMediaSetupTick()
-    if m.msSetup = invalid or (m.msSetup.pin = invalid and m.msSetup.embyPin = invalid) then stopMediaSetupClock() : return
+    if m.msSetup = invalid or (m.msSetup.pin = invalid and m.msSetup.embyPin = invalid and m.msSetup.jellyfinCode = invalid) then stopMediaSetupClock() : return
     m.msSetup.tries++
     ' Plex codes last about fifteen minutes.
     if m.msSetup.tries > 450
@@ -228,6 +348,10 @@ sub onMediaSetupTick()
     if m.msSetup.embyPin <> invalid
         ' Emby asks for about five seconds between checks; the clock ticks every two.
         if m.msSetup.tries mod 3 = 0 then runMediaSetupTask({op: "embyPinCheck", pin: m.msSetup.embyPin})
+        return
+    end if
+    if m.msSetup.jellyfinCode <> invalid
+        if m.msSetup.tries mod 3 = 0 then runMediaSetupTask({op: "jellyfinCode", server: m.msSetup.jellyfinServer, code: m.msSetup.jellyfinCode, tries: m.msSetup.codes})
         return
     end if
     runMediaSetupTask({op: "pinCheck", pin: m.msSetup.pin})

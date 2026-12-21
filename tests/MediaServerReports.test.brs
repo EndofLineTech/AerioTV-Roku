@@ -265,7 +265,7 @@ sub otherCopyTests()
     resetTask(bothStore())
     routes()
     tEqual(otherCopies(invalid), [], "nothing known")
-    tEqual(findOther(true, "movie", {tmdbId: "1", title: "Arrival", year: 2016}), invalid, "the name alone is not enough")
+    tEqual(findOther("Plex", "movie", {tmdbId: "1", title: "Arrival", year: 2016}), invalid, "the name alone is not enough")
     tEqual(otherCopies({ratingKey: "7", tmdbId: "", plexType: "movie"})[0].key, "emby-8d3c:101", "the id is read when missing")
     ' Episodes: by the show's id, season and number.
     tRoute("GET", "IncludeItemTypes=Series", 200, tFixture("emby/series-page"))

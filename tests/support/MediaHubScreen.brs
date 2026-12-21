@@ -109,7 +109,8 @@ end function
 
 ' Plex: one movie library, in the order its "sort" names.
 function msHttp(method as string, url as string, headers as object, body = "" as string, timeoutMs = 12000 as integer) as object
-    if instr(1, url, "http://emby.test/emby/") = 1 then return embyAnswer(url)
+    if instr(1, url, "http://emby.test/emby/") = 1 then return embyAnswer(url, "emby")
+    if instr(1, url, "http://jellyfin.test/") = 1 then return embyAnswer(url, "jellyfin")
     data = {MediaContainer: {Directory: [{key: "1", type: "movie", title: "Films"}]}}
     if m.plexListDown = true then return {status: 0, data: invalid, headers: [], body: ""}
     if instr(1, url, "/all?") > 0
@@ -137,16 +138,17 @@ function msHttpAll(jobs as object, timeoutMs = 12000 as integer) as object
 end function
 
 ' Emby: one movie library with the same number as Plex's, sorted as "SortBy" says. It files "The" and
-' "A" under the next word, and lists titles with no year as year 0.
-function embyAnswer(url as string) as object
-    m.embyUrls.push(url)
-    if m.embyDown = "all" or (m.embyDown = "items" and instr(1, url, "/Items?") > 0) then return {status: 0, data: invalid, headers: [], body: ""}
-    if instr(1, url, "/Views") > 0 then return {status: 200, data: {Items: [{Id: "1", Name: "Films", CollectionType: "movies"}]}, headers: [], body: ""}
+' "A" under the next word, and lists titles with no year as year 0. Jellyfin does the same.
+function embyAnswer(url as string, server as string) as object
+    m[server + "Urls"].push(url)
+    down = m[server + "Down"]
+    if down = "all" or (down = "items" and instr(1, url, "/Items?") > 0) then return {status: 0, data: invalid, headers: [], body: ""}
+    if instr(1, url, "Views?") > 0 then return {status: 200, data: {Items: [{Id: "1", Name: "Films", CollectionType: "movies"}]}, headers: [], body: ""}
     if queryValue(url, "ParentId") <> "1" then return {status: 404, data: invalid, headers: [], body: ""}
-    order = queryValue(url, "SortBy") + queryValue(url, "SortOrder")
+    order = server + queryValue(url, "SortBy") + queryValue(url, "SortOrder")
     if m.embySorted[order] = invalid
         rows = []
-        for each row in m.embyRows
+        for each row in m[server + "Rows"]
             key = lcase(row.Name)
             if left(key, 4) = "the " then key = mid(key, 5)
             if left(queryValue(url, "SortBy"), 14) = "ProductionYear" then key = (10000 + msNumber(row.ProductionYear)).toStr() + key
@@ -244,12 +246,15 @@ sub openLibrary(sort as string, withPlex = false as boolean)
         store.serverToken = "t"
     end if
     if m.withEmby = true then store.emby = {id: "8d3c", name: "Home", address: "http://emby.test", token: "t", userId: "u", userName: "alex"}
+    if m.withJellyfin = true then store.jellyfin = {id: "7c1d", name: "Home", address: "http://jellyfin.test", token: "t", userId: "u", userName: "alex"}
     msStoreWrite(store)
     m.store = msStoreRead()
     msNamesUse(m.store)
     m.embyUrls = []
     m.embySorted = {}
     m.embyDown = ""
+    m.jellyfinUrls = []
+    m.jellyfinDown = ""
     m.playlistUrls = []
     m.plexUrls = []
     m.sorted = {}

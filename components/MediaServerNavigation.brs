@@ -22,7 +22,7 @@ end sub
 function openMediaHub(kind as string, open as string) as boolean
     if userProfileGateClosed() or not mediaHubAllowed() then return false
     msStoreOwner(textValue(m.accountIdentity))
-    if open <> "settings" and open <> "emby" and (m.mediaBypass = true or not msConfigured()) then return false
+    if open <> "settings" and open <> "emby" and open <> "jellyfin" and (m.mediaBypass = true or not msConfigured()) then return false
     stopPlayback()
     m.guide.active = false
     m.guide.visible = false
@@ -145,8 +145,8 @@ sub playlistPlexProgress(item as object, progress as object, identity as string,
     if m.plexPlay = invalid or m.plexPlay.identity <> identity
         store = msStoreRead()
         m.plexPlay = {identity: identity, off: not msHasServer(store) or store.playlistWatch = false, target: invalid, marked: false, lastSent: 0, stopped: false}
-        ' With Emby set up the reports go one at a time, to every server that has the title.
-        if msHasEmby(store) then m.plexPlay.book = {}
+        ' With Emby or Jellyfin set up the reports go one at a time, to every server that has the title.
+        if msHasOther(store) then m.plexPlay.book = {}
     end if
     play = m.plexPlay
     if play.off or play.stopped then return
