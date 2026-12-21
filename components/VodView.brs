@@ -423,6 +423,18 @@ sub onVodLoaded(event as object)
     end for
     m.total = result.total
     m.hasNext = result.next <> ""
+    seek = m.episodeSeek
+    m.episodeSeek = invalid
+    if seek <> invalid and seek.last <> invalid and m.kind = "episode" and m.seriesId = seek.seriesId and m.pageNumber = seek.page and m.query = ""
+        found = vodEpisodeSeek(m.items, seek.last, m.pageNumber, m.hasNext)
+        m.index = found.index
+        if found.page > 0
+            m.pageNumber = found.page
+            if not found.found then m.episodeSeek = {seriesId: m.seriesId, page: found.page, last: seek.last}
+            loadVodPage()
+            return
+        end if
+    end if
     if m.index >= m.items.count() then m.index = 0
     drawVod()
 end sub
@@ -751,6 +763,7 @@ sub runDetailAction(action as string)
         m.category = ""
         m.shelf = "catalog"
         m.items = []
+        m.episodeSeek = {seriesId: m.seriesId, page: 1, last: vodLastEpisode(m.top.savedState, m.seriesId)}
         loadVodPage()
     else
         saveLibraryBookmark()

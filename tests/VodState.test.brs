@@ -1,4 +1,5 @@
 sub main()
+    testEpisodeSeek()
     item = vodNormalize({id: 2, uuid: "movie-2", name: "A movie"}, "movie")
     state = vodStateUpdate(invalid, item, {position: 100, duration: 1000, watchlist: true})
     if vodResumePosition(state[0], 1000) <> 100 then stop
@@ -123,4 +124,37 @@ sub main()
     serverMarks = [{kind: "movie", title: "Glass Orchard", year: 2026, tmdbId: "900110", ratingKey: "77", playlistId: "", watchlist: true}, {key: "movie:900110", kind: "movie", title: "Glass Orchard", tmdbId: "900110", playlistId: "", hidden: true}, {kind: "series", id: "plex:5150", uuid: "", title: "Tin Harbor", watchlist: true}, {kind: "movie", id: "-5150", uuid: "plex-5150", title: "Tin Harbor", hidden: true}]
     if vodState(serverMarks).count() <> 0 then stop
     print "ALL TESTS PASSED"
+end sub
+
+sub testEpisodeSeek()
+    page = []
+    for i = 1 to 4
+        page.push(vodNormalize({id: i, uuid: "seek-" + i.toStr(), name: "Episode", series: {id: 42}, season_number: 1, episode_number: i}, "episode"))
+    end for
+    if vodLastEpisode([], "42") <> invalid then stop
+    state = vodStateUpdate([], page[0], {watched: true})
+    state = vodStateUpdate(state, page[2], {watched: true})
+    last = vodLastEpisode(state, "42")
+    if last.key <> page[2].key or vodLastEpisode(state, "43") <> invalid then stop
+    ' The one after it, past the unwatched second episode.
+    at = vodEpisodeSeek(page, last, 1, true)
+    if at.index <> 3 or at.page <> 0 or not at.found then stop
+    ' An unfinished one is returned to.
+    state = vodStateUpdate(state, page[1], {position: 100, duration: 1000})
+    at = vodEpisodeSeek(page, vodLastEpisode(state, "42"), 1, true)
+    if at.index <> 1 or at.page <> 0 then stop
+    ' The last on its page leads to the next page; the last of the show stays.
+    state = vodStateUpdate(state, page[3], {watched: true})
+    last = vodLastEpisode(state, "42")
+    at = vodEpisodeSeek(page, last, 1, true)
+    if at.index <> 0 or at.page <> 2 or not at.found then stop
+    at = vodEpisodeSeek(page, last, 1, false)
+    if at.index <> 3 or at.page <> 0 then stop
+    ' On a later page, and on none of them.
+    at = vodEpisodeSeek([page[0]], last, 1, true)
+    if at.page <> 2 or at.found then stop
+    at = vodEpisodeSeek([page[0]], last, 3, false)
+    if at.page <> 1 or at.index <> 0 or not at.found then stop
+    at = vodEpisodeSeek([], last, 1, false)
+    if at.page <> 0 or at.index <> 0 then stop
 end sub

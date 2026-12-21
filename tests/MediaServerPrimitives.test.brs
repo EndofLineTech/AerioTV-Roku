@@ -268,4 +268,15 @@ sub playbackTests()
     tEqual(msNextEpisode(eps).n, 1, "all watched starts again")
     eps = [{viewOffset: 0, viewCount: 0, n: 1}, {viewOffset: 0, viewCount: 1, n: 2}, {viewOffset: 0, viewCount: 0, n: 3}]
     tEqual(msNextEpisode(eps).n, 3, "the one after the last watched")
+    seen = [{viewOffset: 0, viewCount: 1, seenAt: 50}, {viewOffset: 0, viewCount: 0}, {viewOffset: 0, viewCount: 1, seenAt: 90}, {viewOffset: 0, viewCount: 0}]
+    tEqual(msEpisodeEntry(seen), 3, "entered after the last watched, past an unwatched one")
+    seen[0].seenAt = 95
+    tEqual(msEpisodeEntry(seen), 1, "entered after an earlier one watched again")
+    seen[2].seenAt = 95
+    tEqual(msEpisodeEntry(seen), 3, "marked together: the furthest")
+    seen[2].viewOffset = 40
+    tEqual(msEpisodeEntry(seen), 2, "entered at the unfinished one")
+    tEqual(msEpisodeEntry([{viewOffset: 0, viewCount: 1, seenAt: 5}]), 0, "nothing after the last one")
+    tEqual(msEpisodeEntry([{viewOffset: 0, viewCount: 0}]), -1, "none watched")
+    tEqual(msEpisodeEntry([]), -1, "no episodes to enter")
 end sub

@@ -262,3 +262,23 @@ function msRequestEnded(requests as dynamic) as integer
     end for
     return ended
 end function
+
+' Where a show's episodes are entered: the one after the episode watched last, or that one while it is
+' unfinished, whatever is unwatched before it. Episodes marked together share one time, and the
+' furthest of them counts. -1 when none has been watched.
+function msEpisodeEntry(episodes as object) as integer
+    newest = -1
+    for i = 0 to episodes.count() - 1
+        e = episodes[i]
+        if e.viewCount > 0 or e.viewOffset > 0
+            if newest < 0
+                newest = i
+            else if msNumber(e.seenAt) >= msNumber(episodes[newest].seenAt)
+                newest = i
+            end if
+        end if
+    end for
+    if newest < 0 then return -1
+    if episodes[newest].viewOffset = 0 and newest < episodes.count() - 1 then return newest + 1
+    return newest
+end function

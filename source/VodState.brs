@@ -233,3 +233,36 @@ function vodDetailMenu(item as object, entry as object) as object
     buttons.push("Back") : actions.push("back")
     return {actions: actions, buttons: buttons}
 end function
+
+' The episode of a show played or marked last, or invalid. Rows saved before the play order was kept
+' cannot say.
+function vodLastEpisode(raw as dynamic, seriesId as string) as dynamic
+    last = invalid
+    for each entry in vodState(raw)
+        if entry.kind = "episode" and entry.seriesId = seriesId and entry.touch > 0 and (entry.watched or entry.position > 0)
+            if last = invalid
+                last = entry
+            else if entry.touch > last.touch
+                last = entry
+            end if
+        end if
+    end for
+    return last
+end function
+
+' Where the episode grid opens for vodLastEpisode, asked of one page at a time: the episode after it, or
+' that one while it is unfinished. page is the page to load next, 0 to stay. A show it is not on opens at
+' its start.
+function vodEpisodeSeek(items as object, last as object, page as integer, hasNext as boolean) as object
+    for i = 0 to items.count() - 1
+        if items[i].key = last.key
+            if not last.watched then return {index: i, page: 0, found: true}
+            if i < items.count() - 1 then return {index: i + 1, page: 0, found: true}
+            if hasNext then return {index: 0, page: page + 1, found: true}
+            return {index: i, page: 0, found: true}
+        end if
+    end for
+    if hasNext and page < 25 then return {index: 0, page: page + 1, found: false}
+    if page = 1 then return {index: 0, page: 0, found: true}
+    return {index: 0, page: 1, found: true}
+end function
