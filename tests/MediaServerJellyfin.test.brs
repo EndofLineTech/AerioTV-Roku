@@ -169,6 +169,10 @@ sub otherRoutes()
     tRoute("GET", "/all?type=1", 200, plexMatrix())
     tRoute("GET", "/library/metadata/9", 200, plexMatrix())
     tRoute("GET", "plex.test:32400/:/", 200, {})
+    ' Plex answers, with nothing, what the rest of it is asked: one that does not answer is left
+    ' alone for the rest of a request, and these counts are for a Plex that is on.
+    tRoute("GET", "plex.test:32400/library/onDeck", 200, {MediaContainer: {size: 0}})
+    tRoute("GET", "/recentlyAdded", 200, {MediaContainer: {size: 0}})
 end sub
 
 function matrixCard(keys = {} as object) as object
@@ -522,7 +526,7 @@ sub adoptTests()
     msStoreOwner("alice")
     msHouseholdWrite({separate: false, main: msOwnSection()})
     m.store = msStoreRead()
-    setup = msSyncedSetup({seerr: {url: "http://seerr.test:5055", changedAt: 1}, seerrSignIn: {kind: "Jellyfin", changedAt: 1}})
+    setup = msSyncedSetup({seerr: {url: "http://seerr.lan:5055", changedAt: 1}, seerrSignIn: {kind: "Jellyfin", changedAt: 1}})
     account = jellyfinAccount(1766000000000&)
     account.seerrSession = "connect.sid=s"
     part = profileServerAccount(envelopeWith(account), "Jellyfin")
@@ -547,7 +551,7 @@ end sub
 ' ---- The request server ----
 
 sub requestServerTests()
-    address = "http://seerr.test:5055"
+    address = "http://seerr.lan:5055"
     cookie = [{"set-cookie": "connect.sid=s%3Aabc; Path=/; HttpOnly"}]
     resetTask(plexStore())
     tEqual(seerrEmbySignIn(address, "x", "Jellyfin").message, "Sign in to Jellyfin first.", "needs its sign-in")

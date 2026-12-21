@@ -227,6 +227,7 @@ function pump() as integer
         m.embyViews = invalid
         m.plexSections = invalid
         m.silent = invalid
+        m.away = invalid
         if request.op = "letter" then result = opLetter(request) else result = opLibrary(request)
         result.op = request.op
         m.grid.jumpToItem = -1

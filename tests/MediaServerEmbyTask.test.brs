@@ -71,7 +71,9 @@ sub quietTests()
     tEqual(tRequests().count(), 0, "a Plex home sends Emby nothing, and asks nothing ahead")
     tEqual(GetGlobalAA().tBatches.count(), 0, "in no batch")
     tEqual(plexGet("/library/sections"), invalid, "Plex does not answer")
-    tEqual(m.silent, invalid, "with one server its rows are replaced, as before")
+    tEqual(m.silent, [""], "Plex alone that does not answer is known to be away, so its rows are kept")
+    tEqual(serverAway(""), true, "and not asked again in this request")
+    tEqual(serverAway("emby-8d3c"), false, "a server not asked is not away")
 end sub
 
 ' ---- Asking ----
@@ -284,6 +286,7 @@ sub readTests()
     tCheck(not embyAskedAhead(["/x"]) and not embyAskedAhead([]), "nothing left waiting")
     tRoute("GET", "/Items/101?", 200, tFixture("emby/item-movie"))
     tEqual(embyItem("emby-8d3c:101").partKey, "/Videos/101/stream?Static=true&MediaSourceId=ms-101", "one title")
+    tRoute("GET", "/Items/404?", 404, invalid)
     tEqual(embyItem("emby-8d3c:404"), invalid, "one that is gone")
     tRoute("GET", "/Shows/200/Episodes", 200, tFixture("emby/episodes"))
     tEqual(embyEpisodes("emby-8d3c:200").count(), 3, "its episodes")

@@ -535,16 +535,37 @@ end function
 ' ---- Request server ----
 
 ' File sizes are bytes, often past 2 GB, so they add up as long numbers.
-function msSeerrPercent(media as object) as integer
+function msSeerrPercent(media as object, is4k = false as boolean) as integer
     size = 0&
     remaining = 0&
-    for each file in msArray(media.downloadStatus)
+    for each file in msArray(msSeerrDownloads(media, is4k))
         size = size + msTime(file.size)
         remaining = remaining + msTime(file.sizeLeft)
     end for
     if size <= 0 then return -1
     return msNumber(((size - remaining) * 100) \ size)
 end function
+
+'' The 4K copy of a title has its own status and download beside the usual one's: a 4K request
+' goes by those.
+function msSeerrStatus(media as object, is4k as boolean) as integer
+    if is4k then return msNumber(media.status4k)
+    return msNumber(media.status)
+end function
+
+function msSeerrDownloads(media as object, is4k as boolean) as dynamic
+    if is4k then return media.downloadStatus4k
+    return media.downloadStatus
+end function
+
+' A card for one of this profile's 4K requests, going by the 4K copy.
+sub msSeerrUse4k(card as object, media as object)
+    percent = msSeerrPercent(media, true)
+    card.status = msSeerrStatus(media, true)
+    card.downloading = percent >= 0
+    card.percent = percent
+    card.badge = msBadge(card)
+end sub
 
 function msSeerrCard(raw as dynamic, forced = "" as string) as dynamic
     o = msMap(raw)
@@ -589,8 +610,9 @@ function msSeerrSeasons(show as dynamic) as object
     end for
     asked = {}
     for each request in msArray(media.requests)
-        ' A declined request (3) leaves its seasons open to ask for again.
-        if msNumber(request.status) <> 3
+        ' A declined request (3) leaves its seasons open to ask for again, and one for the 4K copy
+        ' leaves the usual one open to ask for too.
+        if msNumber(request.status) <> 3 and not msTrue(request.is4k)
             for each s in msArray(request.seasons)
                 asked["s" + msText(s.seasonNumber)] = true
             end for
@@ -617,10 +639,59 @@ function msBrands(kind as string) as object
     return [{id: 213, label: "Netflix"}, {id: 1024, label: "Prime Video"}, {id: 2739, label: "Disney+"}, {id: 49, label: "HBO"}, {id: 453, label: "Hulu"}, {id: 2552, label: "Apple TV+"}, {id: 4330, label: "Paramount+"}, {id: 3353, label: "Peacock"}, {id: 6, label: "NBC"}, {id: 16, label: "CBS"}, {id: 2, label: "ABC"}, {id: 19, label: "FOX"}, {id: 174, label: "AMC"}, {id: 318, label: "Starz"}, {id: 71, label: "The CW"}, {id: 4, label: "BBC One"}]
 end function
 
+' The host of an address. A plex.direct name carries its LAN address, which Seerr may share.
+function msHostOf(address as string) as string
+    text = address.trim()
+    at = instr(1, text, "://")
+    if at > 0 then text = mid(text, at + 3)
+    for each mark in ["/", "?", "#"]
+        cut = instr(1, text, mark)
+        if cut > 0 then text = left(text, cut - 1)
+    end for
+    if instr(1, text, "@") > 0 then return ""
+    if left(text, 1) = "["
+        endAt = instr(1, text, "]")
+        if endAt = 0 then return ""
+        return left(text, endAt)
+    end if
+    colon = instr(1, text, ":")
+    if colon > 0 then text = left(text, colon - 1)
+    text = lcase(text)
+    if right(text, 12) = ".plex.direct"
+        dot = instr(1, text, ".")
+        parts = left(text, dot - 1).split("-")
+        if parts.count() = 4 then text = parts[0] + "." + parts[1] + "." + parts[2] + "." + parts[3]
+    end if
+    return text
+end function
+
+' Whether a host stays on the home network, where plain http is usual and does no harm: a private
+' or link-local address, a name only the home network knows (one word, or an ending routers give
+' names at home), carrier-grade and mesh VPN addresses. As msHostOf gives it: IPv6 in brackets.
+function msIsLocalHost(host as string) as boolean
+    name = lcase(host)
+    if name = "" then return false
+    if name = "localhost" then return true
+    for each ending in [".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain"]
+        if len(name) > len(ending) and right(name, len(ending)) = ending then return true
+    end for
+    if instr(1, name, ":") > 0 then return CreateObject("roRegex", "^\[?(::1\]?$|fe[89ab][0-9a-f]:|f[cd][0-9a-f]{2}:)", "").isMatch(name)
+    parts = CreateObject("roRegex", "^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$", "").match(name)
+    if parts.count() = 0 then return instr(1, name, ".") = 0
+    a = parts[1].toInt()
+    b = parts[2].toInt()
+    for i = 1 to 4
+        if parts[i].toInt() > 255 then return false
+    end for
+    return a = 10 or a = 127 or (a = 192 and b = 168) or (a = 172 and b >= 16 and b <= 31) or (a = 169 and b = 254) or (a = 100 and b >= 64 and b <= 127)
+end function
+
 function msSeerrAddress(raw as string) as string
     text = raw.trim()
     if text = "" then return ""
-    if instr(1, text, "://") = 0 then text = "http://" + text
+    ' As msEmbyAddress: on the internet no scheme means https.
+    if instr(1, text, "://") = 0 and msIsLocalHost(msHostOf(text)) then text = "http://" + text
+    if instr(1, text, "://") = 0 then text = "https://" + text
     if not CreateObject("roRegex", "^https?://[^/?#\s@]+(/[^?#\s]*)?$", "i").isMatch(text) then return ""
     while right(text, 1) = "/"
         text = left(text, len(text) - 1)

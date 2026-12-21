@@ -19,7 +19,11 @@ end function
 sub addressTests()
     cases = [
         ["192.168.1.20", "http://192.168.1.20:8096"]
-        [" emby.example.com/ ", "http://emby.example.com:8096"]
+        [" emby.example.com/ ", "https://emby.example.com"]
+        ["emby.example.com:8920", "https://emby.example.com:8920"]
+        ["http://emby.example.com", "http://emby.example.com"]
+        ["nas.lan", "http://nas.lan:8096"]
+        ["nas", "http://nas:8096"]
         ["https://emby.example.com", "https://emby.example.com"]
         ["HTTPS://Emby.Example.com/emby/", "https://emby.example.com"]
         ["http://192.168.1.20:8097/emby", "http://192.168.1.20:8097"]
@@ -35,7 +39,7 @@ sub addressTests()
     for each c in cases
         tEqual(msEmbyAddress(c[0]), c[1], "the address typed as '" + c[0] + "'")
     end for
-    for each address in ["http://192.168.1.20:8096", "http://10.0.0.5", "http://172.20.0.2:8096", "http://127.0.0.1", "http://localhost:8096", "http://tower.local", "http://[fd00::5]:8096", "http://[fe80::1]"]
+    for each address in ["http://192.168.1.20:8096", "http://10.0.0.5", "http://172.20.0.2:8096", "http://127.0.0.1", "http://localhost:8096", "http://tower.local", "http://[fd00::5]:8096", "http://[fe80::1]", "http://nas.lan:8096", "http://box.home.arpa", "http://100.100.1.2:8096", "http://nas:8096"]
         tEqual(msEmbyRoute(address), "Home network", address)
     end for
     for each address in ["https://emby.example.com", "http://172.32.0.2", "http://8.8.8.8", "http://10.example.com", "http://[2001:db8::1]"]

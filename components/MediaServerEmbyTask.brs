@@ -34,6 +34,7 @@ end function
 function embyGet(path as string, kind = "Emby" as string, timeoutMs = 15000 as integer) as dynamic
     if not msHasAccount(m.store, kind) then return invalid
     response = takeAhead(embyTag(kind), path)
+    if response = invalid and serverAway(embyTag(kind)) then return invalid
     if response = invalid
         account = msAccount(m.store, kind)
         response = embyAsk("GET", account.address, path, account.token, "", timeoutMs, kind)
@@ -51,7 +52,7 @@ sub askTogether(plexPaths as object, others as object, timeoutMs = 15000 as inte
     if m.ahead = invalid then m.ahead = {}
     jobs = []
     names = []
-    if msHasPlex(m.store)
+    if msHasPlex(m.store) and not serverAway("")
         for each path in plexPaths
             names.push("|" + path)
             jobs.push({method: "GET", url: m.store.serverUri + path, headers: plexHeaders(m.store.serverToken), body: ""})
@@ -59,6 +60,7 @@ sub askTogether(plexPaths as object, others as object, timeoutMs = 15000 as inte
     end if
     for each kind in msOthersOn(m.store)
         account = msAccount(m.store, kind)
+        if serverAway(embyTag(kind)) then others[kind] = []
         for each path in msArray(others[kind])
             names.push(embyTag(kind) + "|" + path)
             jobs.push({method: "GET", url: msServerRoot(kind, account.address) + path, headers: embyHeaders(account.token, kind), body: ""})
@@ -81,17 +83,26 @@ function takeAhead(tag as string, path as string) as dynamic
     return response
 end function
 
-' Remembers a server that did not answer at all, so its titles are not taken for gone. A refusal
-' or a missing title is an answer.
+' Remembers a server that did not answer at all, so its titles are not taken for gone, Plex's in a
+' home with only Plex too. A refusal or a missing title is an answer. One that gave no answer at all
+' is not asked again by the rest of this request (serverAway): a screen read with the server off
+' waits one time limit, not one for every question.
 sub noteSilent(tag as string, response as object)
     if response.status > 0 and response.status < 500 then return
-    if not msHasOther(m.store) then return
+    if response.status = 0
+        if m.away = invalid then m.away = {}
+        m.away["t" + tag] = true
+    end if
     if m.silent = invalid then m.silent = []
     for each known in m.silent
         if known = tag then return
     end for
     m.silent.push(tag)
 end sub
+
+function serverAway(tag as string) as boolean
+    return m.away <> invalid and m.away["t" + tag] = true
+end function
 
 function serverSilent(tag as string) as boolean
     for each known in msArray(m.silent)

@@ -11,6 +11,9 @@ sub tHttpReset()
     g.tBatches = []
     g.tReplies = []
     g.tFiles = {}
+    ' What a request learned about servers that did not answer belongs to the network before.
+    g.away = invalid
+    g.silent = invalid
 end sub
 
 ' times: how many requests the route answers; -1 for any number. A later route with the same

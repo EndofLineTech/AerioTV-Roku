@@ -155,6 +155,16 @@ sub seerrSeasonTests()
     deleted = msSeerrSeasons({mediaInfo: {seasons: [{seasonNumber: 1, status: 7}], requests: [{status: 2, seasons: [{seasonNumber: 1}]}]}, seasons: [{seasonNumber: 1}]})
     tCheck(deleted[0].requestable, "a deleted season can be requested again")
     tEqual(msSeerrSeasons(invalid).count(), 0, "no answer")
+    both = {status: 5, status4k: 3, downloadStatus: [{size: 10, sizeLeft: 0}], downloadStatus4k: [{size: 100, sizeLeft: 40}]}
+    tEqual([msSeerrStatus(both, false), msSeerrStatus(both, true)], [5, 3], "the usual copy's status and the 4K copy's")
+    tEqual([msSeerrDownloads(both, false)[0].size, msSeerrDownloads(both, true)[0].size], [10, 100], "and their downloads")
+    tEqual([msSeerrPercent(both), msSeerrPercent(both, true)], [100, 60], "each with its own progress")
+    card = msCard({kind: "movie", title: "Arrival", status: 5})
+    msSeerrUse4k(card, both)
+    tEqual([card.status, card.percent, card.downloading], [3, 60, true], "a 4K request's card goes by the 4K copy")
+    tEqual(card.badge, msBadge(card), "and its badge says so")
+    fourK = msSeerrSeasons({mediaInfo: {requests: [{status: 2, is4k: true, seasons: [{seasonNumber: 1}]}]}, seasons: [{seasonNumber: 1}]})
+    tCheck(fourK[0].requestable and not fourK[0].requested, "a 4K request leaves the usual season open to ask for")
 end sub
 
 sub cookieAndAddressTests()
@@ -163,7 +173,14 @@ sub cookieAndAddressTests()
     tEqual(msSessionCookie([{"Set-Cookie": "other=1"}]), "", "no session cookie")
     tEqual(msSessionCookie([]), "", "no headers")
     tEqual(msSeerrAddress(" https://requests.example.test/api/v1/ "), "https://requests.example.test", "the API path and slashes go")
-    tEqual(msSeerrAddress("requests.example.test"), "http://requests.example.test", "http is assumed")
+    tEqual(msSeerrAddress("requests.example.test"), "https://requests.example.test", "https is assumed on the internet")
+    tEqual(msSeerrAddress("seerr.lan:5055"), "http://seerr.lan:5055", "and http at home")
+    for each host in ["localhost", "nas", "tower.local", "box.lan", "media.home", "x.home.arpa", "srv.internal", "pc.localdomain", "10.1.2.3", "127.0.0.1", "192.168.0.9", "172.16.4.4", "169.254.1.1", "100.64.0.7", "100.127.1.1", "[::1]", "[fe80::1]", "[fd00::5]"]
+        tCheck(msIsLocalHost(host), host + " is at home")
+    end for
+    for each host in ["", "example.com", "8.8.8.8", "172.32.0.1", "100.128.0.1", "100.63.0.1", "999.1.1.1", "[2001:db8::1]", "evil.local.example.com"]
+        tCheck(not msIsLocalHost(host), host + " is on the internet")
+    end for
     tEqual(msSeerrAddress("ftp://x"), "", "only http")
     tEqual(msSeerrAddress(""), "", "nothing")
     tEqual(msSeerrAddress("http://a b"), "", "spaces are not an address")

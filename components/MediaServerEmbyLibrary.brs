@@ -67,8 +67,13 @@ end sub
 function embyFavorites(cardKind as string, kind = "Emby" as string) as object
     if not msHasAccount(m.store, kind) then return []
     out = []
+    ' One taken off here that the server has not heard about yet stays off.
+    off = {}
+    for each change in msArray(m.store.pendingFavorites)
+        if change.on <> true then off[msText(change.key)] = true
+    end for
     for each card in embyCards(embyItems(embyFavoritesPath(kind), kind))
-        if card.kind = cardKind
+        if card.kind = cardKind and not off.doesExist(msTaggedKey(card))
             card.embyFav = true
             out.push(card)
         end if
@@ -88,23 +93,55 @@ function opEmbyWatch(request as object) as object
         if keys[kind] = "" then ask[kind] = embySearchPaths(msSearchTitle(title), plexType, 50, kind)
     end for
     askTogether([], ask)
-    method = "DELETE"
-    if request.on = true then method = "POST"
     lists = []
+    changes = []
     for each kind in msOthersOn(m.store)
         key = keys[kind]
         if key = ""
             found = embyFind(plexType, msText(request.tmdbId), title, msNumber(request.year), kind)
             if found <> invalid then key = found.ratingKey
         end if
-        if key <> "" then lists.push([embyStep(method, msMarkPath(kind, msText(msAccount(m.store, kind).userId), "FavoriteItems", msKeyId(key)), "", kind)])
+        if key <> ""
+            lists.push([favoriteStep(kind, key, request.on = true)])
+            changes.push({server: embyTag(kind), key: key, on: request.on = true})
+        end if
     end for
     ok = lists.count() > 0
-    for each sent in sendSteps(lists)
-        if not sent then ok = false
+    held = msArray(m.store.pendingFavorites)
+    sent = sendSteps(lists)
+    for i = 0 to sent.count() - 1
+        ' What a server did not take is sent again before its favorites are next shown.
+        if sent[i] then held = msPendingWithout(held, changes[i].server, changes[i].key) else held = msPendingAdd(held, changes[i])
+        if not sent[i] then ok = false
     end for
+    if held.count() > 0 or msArray(m.store.pendingFavorites).count() > 0 then m.store = msStoreWrite({pendingFavorites: held})
     return {ok: ok, message: ""}
 end function
+
+function favoriteStep(kind as string, key as string, isOn as boolean) as object
+    method = "DELETE"
+    if isOn then method = "POST"
+    return embyStep(method, msMarkPath(kind, msText(msAccount(m.store, kind).userId), "FavoriteItems", msKeyId(key)), "", kind)
+end function
+
+' Sends the favorite changes a server did not take, to the servers that answered this request.
+sub sendHeldFavorites()
+    held = msArray(m.store.pendingFavorites)
+    if held.count() = 0 then return
+    lists = []
+    for each change in held
+        kind = msKeyLabel(msText(change.key))
+        if msHasAccount(m.store, kind) and embyTag(kind) = msText(change.server) and not serverAway(embyTag(kind)) then lists.push([favoriteStep(kind, msText(change.key), change.on = true)]) else lists.push([])
+    end for
+    sent = sendSteps(lists)
+    kept = []
+    for i = 0 to held.count() - 1
+        ' Another server's sign-in, or none, takes nothing: only an away server's wait for it.
+        away = lists[i].count() = 0 and serverAway(msText(held[i].server))
+        if (lists[i].count() > 0 and not sent[i]) or away then kept.push(held[i])
+    end for
+    m.store = msStoreWrite({pendingFavorites: kept})
+end sub
 
 ' ---- Library, marks and search ----
 
@@ -343,6 +380,10 @@ end function
 ' The request server refused the session. Only Setup can renew it, since that takes the
 ' account's password; it is forgotten once the server confirms it has ended.
 sub seerrEmbyEnded(headers as object)
-    me = msHttp("GET", seerrBase() + "/api/v1/auth/me", headers, "", 15000)
-    if me.status = 401 then m.store = msStoreWrite({seerrCookie: ""})
+    if seerrSessionGone(headers) then m.store = msStoreWrite({seerrCookie: ""})
 end sub
+
+function seerrSessionGone(headers as object) as boolean
+    status = msHttp("GET", seerrBase() + "/api/v1/auth/me", headers, "", 15000).status
+    return status = 401 or status = 403
+end function

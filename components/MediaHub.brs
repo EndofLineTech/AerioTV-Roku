@@ -584,11 +584,11 @@ sub onList(result as object)
         merge.sources = msFreshSources(merge.sources, result.sources)
     end if
     m.libraries[m.kind] = shelf
-    growShelf(shelf, result.back = true)
+    growShelf(shelf, result.back = true, result.silent)
 end sub
 
 ' Places the titles just read, below or above those listed, and reads on until the screen is full.
-sub growShelf(shelf as object, back as boolean)
+sub growShelf(shelf as object, back as boolean, silent = invalid as dynamic)
     if back
         added = msMergeStep(shelf.back, shelf.prev)
         more = msMergeMore(shelf.back)
@@ -609,6 +609,14 @@ sub growShelf(shelf as object, back as boolean)
         if source.partial = true then shelf.partial = true
     end for
     if shelf.partial and shelf.note = "" then shelf.note = msText(shelf.missed)
+    ' Nothing came because a server did not answer: say so, and ask again next time.
+    if shelf.done and shelf.all.count() = 0 and type(silent) = "roArray"
+        m.libraries.delete(m.kind)
+        m.shelfAge.delete(m.kind)
+        drawGrid([])
+        m.status.text = msLibraryEmpty(m.kind, "", "", true)
+        return
+    end if
     index = m.plexIndex[m.kind]
     if index <> invalid and categoryNow() <> "" then linkCopies(shelf.all, index)
     if more and added = 0

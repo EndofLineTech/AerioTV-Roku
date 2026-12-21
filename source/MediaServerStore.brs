@@ -3,6 +3,7 @@
 
 ' Which profile is in use; "" for none.
 sub msStoreOwner(identity as string)
+    m.msOwnerPin = invalid
     owner = ""
     if identity <> "" then owner = msOwnerKey(identity)
     registry = msRegistrySection("AerioTVMedia")
@@ -59,14 +60,23 @@ sub msDropUnfinishedSignIn()
     if data.pendingOwn = true and data.plexToken = "" and not msHasOther(data) then msStoreDropOwnAccount()
 end sub
 
-' The active profile's own section name, whether or not it exists yet.
+'' The active profile's own section name, whether or not it exists yet. A task keeps the profile
+' it started for (msPinOwner), so an answer that arrives after a profile switch is never kept for
+' the new profile.
 function msOwnSection() as string
+    if type(m.msOwnerPin) = "roAssociativeArray" then return m.msOwnerPin.section
     registry = msRegistrySection("AerioTVMedia")
     if not registry.exists("owner") then return ""
     owner = registry.read("owner")
     if owner = "" then return ""
     return "AerioTVMedia." + owner
 end function
+
+'' Holds this thread to the profile in use now; MediaServerTask calls it as each request starts.
+sub msPinOwner()
+    m.msOwnerPin = invalid
+    m.msOwnerPin = {section: msOwnSection()}
+end sub
 
 function msStoreSection() as string
     own = msOwnSection()
@@ -236,6 +246,11 @@ function msSignOutChanges(store as object, kind as string, nowMs as dynamic) as 
             if msKeyLabel(msText(msMap(report).key)) <> kind then held.push(report)
         end for
         if held.count() <> msArray(store.pendingReports).count() then out.pendingReports = held
+        favorites = []
+        for each change in msArray(store.pendingFavorites)
+            if msKeyLabel(msText(msMap(change).key)) <> kind then favorites.push(change)
+        end for
+        if favorites.count() <> msArray(store.pendingFavorites).count() then out.pendingFavorites = favorites
     else
         out = {plexToken: "", plexUser: "", serverId: "", serverName: "", serverUri: "", serverToken: "", serverRoute: ""}
         last = not msHasOther(store)

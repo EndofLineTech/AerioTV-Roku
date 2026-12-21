@@ -9,8 +9,10 @@
 
 ' ---- Addresses ----
 
-' "192.168.1.20" to "http://192.168.1.20:8096", as the servers' own apps read it: no scheme means http,
-' and then no port means 8096. "" for something that is not an address.
+' "192.168.1.20" to "http://192.168.1.20:8096", as the servers' own apps read it: on the home network
+' no scheme means http, and then no port means 8096. On the internet no scheme means https on its own
+' port, so a password is never sent readable unless the person typed http:// themselves. "" for
+' something that is not an address.
 function msEmbyAddress(typed as string) as string
     text = CreateObject("roRegex", "/+$", "").replace(typed.trim(), "")
     text = CreateObject("roRegex", "/emby$", "i").replace(text, "")
@@ -26,17 +28,14 @@ function msEmbyAddress(typed as string) as string
     parts = CreateObject("roRegex", "^(\[[0-9a-f:.]+\]|[a-z0-9._-]+)(:[0-9]{1,5})?(/[^?#@]*)?$", "i").match(text)
     if parts.count() = 0 then return ""
     port = msText(parts[2])
-    if port = "" and at = 0 then port = ":8096"
+    if at = 0 and not msIsLocalHost(parts[1]) then scheme = "https"
+    if port = "" and at = 0 and scheme = "http" then port = ":8096"
     return scheme + "://" + lcase(parts[1]) + port + msText(parts[3])
 end function
 
 ' "Home network" or "Away from home", from the address alone: these servers have no relay to name.
 function msEmbyRoute(address as string) as string
-    host = msHostOf(address)
-    home = host = "localhost" or right(host, 6) = ".local"
-    if CreateObject("roRegex", "^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.)[0-9.]+$", "").isMatch(host) then home = true
-    if CreateObject("roRegex", "^\[(::1\]|fe[89ab][0-9a-f]:|f[cd][0-9a-f]{2}:)", "i").isMatch(host) then home = true
-    if home then return "Home network"
+    if msIsLocalHost(msHostOf(address)) then return "Home network"
     return "Away from home"
 end function
 

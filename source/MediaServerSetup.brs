@@ -72,32 +72,6 @@ function msSetupSameAccountCopy(others = false as boolean) as object
     return {title: "Does everyone use the same " + account + "?", message: "Pick Each Profile Signs In if people here have their own " + account + "s.", buttons: ["Same Account", "Each Profile Signs In"]}
 end function
 
-' The host of an address. A plex.direct name carries its LAN address, which Seerr may share.
-function msHostOf(address as string) as string
-    text = address.trim()
-    at = instr(1, text, "://")
-    if at > 0 then text = mid(text, at + 3)
-    for each mark in ["/", "?", "#"]
-        cut = instr(1, text, mark)
-        if cut > 0 then text = left(text, cut - 1)
-    end for
-    if instr(1, text, "@") > 0 then return ""
-    if left(text, 1) = "["
-        endAt = instr(1, text, "]")
-        if endAt = 0 then return ""
-        return left(text, endAt)
-    end if
-    colon = instr(1, text, ":")
-    if colon > 0 then text = left(text, colon - 1)
-    text = lcase(text)
-    if right(text, 12) = ".plex.direct"
-        dot = instr(1, text, ".")
-        parts = left(text, dot - 1).split("-")
-        if parts.count() = 4 then text = parts[0] + "." + parts[1] + "." + parts[2] + "." + parts[3]
-    end if
-    return text
-end function
-
 ' Where to look, in order: the address another device uses, then the usual port on the Plex, the
 ' other media servers' (others, their addresses) and the playlist's hosts. Each address appears once.
 function msSeerrCandidates(synced as string, plexUri as string, playlistUrl as string, others = [] as object) as object

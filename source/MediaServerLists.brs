@@ -189,6 +189,11 @@ function msKeySet(keys as dynamic) as object
     return out
 end function
 
+' How many of a profile's latest requests are read and remembered as waiting.
+function msReadyRequests() as integer
+    return 100
+end function
+
 ' Folds the latest requests into the board. A request's state is "ready", "waiting"
 ' or "closed". Only a title this Roku saw waiting is announced.
 function msReadyUpdate(board as dynamic, requests as object, now as integer) as object
@@ -225,7 +230,7 @@ function msReadyUpdate(board as dynamic, requests as object, now as integer) as 
     end for
     waitingList = []
     for each key in waiting
-        if waitingList.count() < 40 then waitingList.push(key)
+        if waitingList.count() < msReadyRequests() then waitingList.push(key)
     end for
     return {board: {waiting: waitingList, ready: ready, dismissed: dismissedList}, newly: newly}
 end function

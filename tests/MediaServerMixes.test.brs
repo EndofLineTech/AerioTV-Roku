@@ -1,7 +1,8 @@
 ' Every mix of a playlist, Plex, Emby and Jellyfin: sixteen homes, each through the same screens and
 ' playback. A home without Jellyfin must ask exactly what it asked before there was a Jellyfin: the
 ' requests of those eight are recorded in tests/fixtures/media-server/requests-before-jellyfin.json,
-' taken from the version before it.
+' taken from the version before it. Changes made on purpose since are carried into it: Ready to Watch
+' reads a profile's latest 100 requests, not 40.
 
 sub main()
     before = tFixture("requests-before-jellyfin")

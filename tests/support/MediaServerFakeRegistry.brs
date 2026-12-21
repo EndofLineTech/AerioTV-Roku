@@ -5,6 +5,8 @@ sub tRegistryReset()
     g = GetGlobalAA()
     g.tRegistryData = {}
     g.tRegistryFlushes = 0
+    ' A profile a task held to belongs to the registry being thrown away.
+    g.msOwnerPin = invalid
 end sub
 
 function tRegistryData() as object

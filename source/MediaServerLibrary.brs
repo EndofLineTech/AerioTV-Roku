@@ -126,7 +126,9 @@ function msLibraryCount(count as integer, more as boolean) as string
     return text
 end function
 
-function msLibraryEmpty(kind as string, query as string, pickName as string) as string
+function msLibraryEmpty(kind as string, query as string, pickName as string, unanswered = false as boolean) as string
+    ' A server that did not answer is not an empty library.
+    if unanswered then return "The media server did not answer. Open Library again to try once more."
     if pickName <> "" then return "No " + pickName + " titles found"
     if query <> "" then return "No results"
     if kind = "series" then return "No TV Shows"

@@ -29,7 +29,7 @@ end function
 
 function seerrStore() as object
     store = plexStore()
-    store.seerrUrl = "http://seerr.test:5055"
+    store.seerrUrl = "http://seerr.lan:5055"
     store.seerrCookie = "connect.sid=s"
     return store
 end function
@@ -362,7 +362,7 @@ sub homeChildTests()
     m.top.request = request
     result = opHome(request)
     tEqual(rowTitles(result.rows), ["Continue Watching", "Recommended for You", "New in Your Library"], "a child sees no request rows")
-    tEqual(tRequests("seerr.test").count(), 0, "and the request server is not asked")
+    tEqual(tRequests("seerr.lan").count(), 0, "and the request server is not asked")
     resetTask({clientId: "c"})
     m.top.request = homeRequest("movie")
     tEqual(opHome(m.top.request).rows.count(), 1, "nothing but the playlist's progress without servers")
@@ -391,6 +391,23 @@ sub readyOpTests()
     tEqual(board.ready[0].key, "movie:900110", "on the board")
     tEqual(board.waiting, ["movie:900111", "series:900205"], "what is still waiting")
     tEqual(opReady().message, "", "announced once")
+    tCheck(instr(1, tRequests("/request?")[0].url, "take=100&") > 0, "as many requests as the other apps read")
+    ' A 4K request goes by the 4K copy: the usual one already there is not its arrival.
+    store.board = {waiting: ["movie:900110"], ready: [], dismissed: []}
+    resetTask(store)
+    seerrRoutes()
+    tRoute("GET", "/api/v1/request?", 200, {results: [{id: 7, status: 2, type: "movie", is4k: true, media: {tmdbId: 900110, status: 5, status4k: 3, ratingKey: "110"}}]})
+    tEqual(opReady().message, "", "the 4K copy has not come")
+    tEqual(msStoreRead().board.waiting, ["movie:900110"], "still waiting for it")
+    tRoute("GET", "/api/v1/request?", 200, {results: [{id: 7, status: 2, type: "movie", is4k: true, media: {tmdbId: 900110, status: 5, status4k: 5, ratingKey: "110"}}]})
+    tEqual(opReady().message, "Glass Orchard is ready to watch", "and is announced when it does")
+    ' My Requests shows how the 4K copy stands.
+    resetTask(seerrStore())
+    seerrRoutes()
+    tRoute("GET", "/api/v1/request?", 200, {results: [{id: 7, status: 2, type: "movie", is4k: true, media: {tmdbId: 900110}}]})
+    tRoute("GET", "/api/v1/movie/900110", 200, {id: 900110, title: "Glass Orchard", mediaInfo: {status: 5, status4k: 3, ratingKey: "110", downloadStatus4k: [{size: 100, sizeLeft: 25}]}})
+    mine = myRequests("movie")
+    tEqual([mine[0].status, mine[0].percent, mine[0].downloading], [3, 75, true], "the 4K copy coming down, not the usual one already there")
     resetTask(plexStore())
     tEqual(opReady(), {ok: true, message: ""}, "no request server")
     resetTask(seerrStore())
@@ -449,6 +466,7 @@ sub libraryTests()
     tRoute("GET", "/library/sections/1/all", 200, {MediaContainer: {Metadata: []}})
     again = opLibrary({kind: "movie", sources: [plex]})
     tCheck(again.sources[0].done, "an empty batch is the end")
+    tEqual(again.silent, invalid, "from a Plex that answered")
     ' One source at a time, as the library reads them.
     source = {id: "1", offset: 0, page: 1, done: false, buffer: []}
     plexBatch("movie", source, "titleAsc")
@@ -472,6 +490,8 @@ sub libraryTests()
     tCheck(playlistPage("movie", {page: 2}, 60, "name").count() > 0, "a page")
     publishLoaded(200)
     tEqual(m.top.partial.loaded, 200, "how many are in")
+    resetTask(plexStore())
+    tEqual(opLibrary({kind: "movie"}).silent, [""], "a Plex that did not answer is named, so the screen does not call the library empty")
     ' A playlist category lists that category only.
     resetTask(plexStore())
     plexLibraryRoutes()
@@ -643,7 +663,7 @@ sub requestTests()
     tEqual(ParseJson(tRequests("/request")[0].body), {mediaType: "tv", mediaId: 900202, seasons: [2, 3]}, "the seasons asked for")
     opRequestTitle({kind: "movie", tmdbId: "900113"})
     tEqual(ParseJson(tRequests("/request")[1].body), {mediaType: "movie", mediaId: 900113}, "a movie")
-    for each pair in [[202, "This has already been requested."], [409, "This has already been requested."], [401, "This account is not allowed to make that request."], [403, "This account is not allowed to make that request."], [500, "The request could not be sent. Try again."], [0, "The request could not be sent. Try again."]]
+    for each pair in [[202, "This has already been requested."], [409, "This has already been requested."], [401, "Sign in to the request server again in AerioTV Settings."], [403, "This account is not allowed to make that request."], [500, "The request could not be sent. Try again."], [0, "The request could not be sent. Try again."]]
         resetTask(seerrStore())
         tRoute("POST", "/api/v1/request", pair[0], {})
         tRoute("POST", "/api/v1/auth/plex", 403, {})
@@ -651,6 +671,14 @@ sub requestTests()
         tEqual(result.message, pair[1], "status " + pair[0].toStr())
         tCheck(not result.ok, "not sent: " + pair[0].toStr())
     end for
+    ' A 403 from a session the server has ended is a sign-out: Plex's is renewed and the request sent.
+    resetTask(seerrStore())
+    tRoute("POST", "/api/v1/request", 201, {id: 2})
+    tRoute("POST", "/api/v1/request", 403, {}, [], 1)
+    tRoute("GET", "/api/v1/auth/me", 403, {})
+    tRoute("POST", "/api/v1/auth/plex", 200, {id: 1}, [{"Set-Cookie": "connect.sid=new; Path=/; HttpOnly"}])
+    tEqual(opRequestTitle({kind: "movie", tmdbId: "1"}), {ok: true, message: "Request sent."}, "an ended session is renewed, not called a refusal")
+    tEqual(tRequests("/auth/plex").count(), 1, "signed in again once")
     resetTask(seerrStore(), "child")
     tEqual(opRequestTitle({kind: "movie", tmdbId: "1"}), {ok: false, message: ""}, "a child cannot request")
 end sub

@@ -148,7 +148,7 @@ sub onEmbyPicked(mode as string, item as object)
             runTask("embyPin", {op: "embyPin"})
         else if item.id = "address"
             m.signingInto = kind
-            askText("Server Address. For example 192.168.1.20 or https://" + lcase(kind) + ".example.com. Port 8096 is used when none is given.", "", "onEmbyAddress")
+            askText("Server Address. For example 192.168.1.20 or https://" + lcase(kind) + ".example.com. At home, port 8096 is used when none is given.", "", "onEmbyAddress")
         else if item.id = "found"
             askEmbyServer(item.address, kind)
         end if

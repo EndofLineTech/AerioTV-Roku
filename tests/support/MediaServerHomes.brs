@@ -43,6 +43,7 @@ sub freshTask()
     m.seerrBaseChecked = invalid
     m.ahead = invalid
     m.silent = invalid
+    m.away = invalid
     m.plexSections = invalid
     m.embyViews = invalid
 end sub

@@ -16,6 +16,8 @@ end sub
 sub signOutTests()
     emby = {id: "8d3c", address: "http://emby.test:8096", token: "t", userId: "u"}
     tEqual(msNoSeerr(), {seerrUrl: "", seerrCookie: "", seerrLocal: "", seerrKind: invalid}, "no request server")
+    favorites = msSignOutChanges({emby: emby, pendingFavorites: [{server: "emby-8d3c", key: "emby-8d3c:1"}, {server: "jellyfin-1", key: "jellyfin-1:2"}]}, "Emby", 5).pendingFavorites
+    tEqual(favorites, [{server: "jellyfin-1", key: "jellyfin-1:2"}], "a server's unsent favorites go with it")
     ' A Plex home signs out as it always did.
     plex = {plexToken: "t", watchlist: [1]}
     changes = msSignOutChanges(plex, "Plex", 0)
@@ -118,6 +120,17 @@ sub ownAccountTests()
     msStoreOwner("")
     msDropUnfinishedSignIn()
     tEqual(msStoreSection(), "AerioTVMedia", "with no profile there is nothing to drop")
+    ' A task holds to the profile it started for: the answer it is waiting on belongs to Bob, even if
+    ' Alice takes the remote meanwhile (the screen writes the new owner from its own thread).
+    msStoreOwner("bob")
+    msStoreOwnAccount({plexToken: "bob-token"})
+    msPinOwner()
+    msRegistrySection("AerioTVMedia").write("owner", msOwnerKey("alice"))
+    msStoreWrite({serverUri: "http://bob-late"})
+    tEqual(ParseJson(msRegistrySection("AerioTVMedia." + msOwnerKey("bob")).read("state")).serverUri, "http://bob-late", "a late answer is kept for the profile that asked")
+    tCheck(not msRegistrySection("AerioTVMedia." + msOwnerKey("alice")).exists("state"), "never for the one now in use")
+    msStoreOwner("alice")
+    tEqual(msOwnSection(), "AerioTVMedia." + msOwnerKey("alice"), "the screen's own thread follows the switch")
 end sub
 
 sub householdTests()

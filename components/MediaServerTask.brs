@@ -7,10 +7,12 @@ end sub
 
 sub runMediaRequest()
     request = m.top.request
+    msPinOwner()
     m.store = msStoreRead()
     if m.store.clientId = "" then m.store = msStoreWrite({clientId: CreateObject("roDeviceInfo").getRandomUUID()})
     m.ahead = invalid
     m.silent = invalid
+    m.away = invalid
     m.plexSections = invalid
     m.embyViews = invalid
     op = request.op
@@ -69,6 +71,7 @@ end function
 function plexGet(path as string, timeoutMs = 12000 as integer) as dynamic
     if not msHasPlex(m.store) then return invalid
     response = takeAhead("", path)
+    if response = invalid and serverAway("") then return invalid
     if response = invalid then response = msHttp("GET", m.store.serverUri + path, plexHeaders(m.store.serverToken), "", timeoutMs)
     noteSilent("", response)
     if response.status < 200 or response.status > 299 then return invalid
@@ -105,6 +108,9 @@ function seerr(method as string, path as string, body = "" as string) as object
     headers = {"Accept": "application/json", "Cookie": m.store.seerrCookie}
     if body <> "" then headers["Content-Type"] = "application/json"
     response = msHttp(method, seerrBase() + "/api/v1" + path, headers, body, 15000)
+    ' An ended session is refused in the same words as a person without the permission: only one
+    ' the server still knows was refused.
+    if response.status = 403 and seerrSessionGone(headers) then response.status = 401
     ' An expired session signs in again with the same Plex account, once.
     if response.status = 401 and msSeerrKind(m.store) <> "Plex"
         seerrEmbyEnded(headers)
@@ -336,6 +342,8 @@ end function
 function opSeerrSignIn(request as object) as object
     address = msSeerrAddress(request.address)
     if address = "" then return {ok: false, message: "That server address is not valid."}
+    ' A password or Plex token is never sent readable over the internet.
+    if lcase(left(address, 7)) = "http://" and not msIsLocalHost(msHostOf(address)) then return {ok: false, message: "A request server on the internet needs an https:// address."}
     if msText(request.kind) <> "" then return seerrEmbySignIn(address, msText(request.password), request.kind)
     if msSeerrAsksKind(m.store)
         ' Which account it takes depends on the server it was set up with. needs asks for that
@@ -393,6 +401,7 @@ function opHome(request as object) as object
     if kind = "series" then plexType = "show"
     deck = "/library/onDeck?X-Plex-Container-Start=0&X-Plex-Container-Size=40&includeGuids=1"
     askTogether(["/library/sections", deck], homePathsAll(plexType))
+    sendHeldFavorites()
     sections = plexSectionsOn()
     onDeck = []
     for each card in plexCards(deck)
@@ -554,7 +563,9 @@ function myRequests(kind as string) as object
             detail = seerr("GET", path + msText(media.tmdbId))
             card = msSeerrCard(detail.data, forced)
             if card <> invalid
-                card.minutesLeft = downloadMinutesLeft(detail.data)
+                is4k = msTrue(entry.is4k)
+                if is4k then msSeerrUse4k(card, msMap(msMap(detail.data).mediaInfo))
+                card.minutesLeft = downloadMinutesLeft(detail.data, is4k)
                 card.badge = msRequestNote(msNumber(entry.status), card)
                 mine.push(card)
             end if
@@ -761,7 +772,10 @@ function opLibrary(request as object) as object
         if playlist <> invalid and msText(playlist.baseUrl) <> "" then sources.push({id: "playlist", offset: 0, page: 1, done: false, buffer: [], category: category})
     end if
     fillSources(request.kind, sources, sort)
-    return {ok: true, sources: sources, sort: sort, first: first, back: request.back = true}
+    result = {ok: true, sources: sources, sort: sort, first: first, back: request.back = true}
+    ' A server that did not answer is named, so the screen does not call an empty library empty.
+    if m.silent <> invalid then result.silent = m.silent
+    return result
 end function
 
 ' Every media server library that has run dry is asked at once.
@@ -1203,7 +1217,9 @@ function opReady() as object
     me = seerr("GET", "/auth/me")
     id = msText(msMap(me.data).id)
     if id = "" then return none
-    response = seerr("GET", "/request?take=40&sort=modified&requestedBy=" + id)
+    ' As many as the other AerioTV apps read: a request left off the page is no longer waited for,
+    ' so its arrival would go unannounced.
+    response = seerr("GET", "/request?take=" + msReadyRequests().toStr() + "&sort=modified&requestedBy=" + id)
     if response.status <> 200 then return none
     known = msKeySet(msMap(m.store.board).waiting)
     requests = []
@@ -1217,14 +1233,16 @@ function opReady() as object
         end if
         tmdbId = msText(media.tmdbId)
         status = msNumber(entry.status)
+        ' A 4K request is ready when the 4K copy is, not when the usual one already was.
+        arrived = msSeerrStatus(media, msTrue(entry.is4k)) = 5
         if tmdbId <> ""
             key = kind + ":" + tmdbId
             state = "waiting"
             if status = 3 or status = 4
                 state = "closed"
-            else if (msNumber(media.status) = 5 or status = 5) and msText(media.ratingKey) <> ""
+            else if (arrived or status = 5) and msText(media.ratingKey) <> ""
                 state = "ready"
-            else if (msNumber(media.status) = 5 or status = 5) and msSeerrKind(m.store) <> "Plex"
+            else if (arrived or status = 5) and msSeerrKind(m.store) <> "Plex"
                 state = "ready"
             end if
             card = invalid
@@ -1492,8 +1510,8 @@ function opTitle(request as object) as object
 end function
 
 ' Minutes until the request server expects the download to finish, or 0.
-function downloadMinutesLeft(data as dynamic) as integer
-    files = msArray(msMap(msMap(data).mediaInfo).downloadStatus)
+function downloadMinutesLeft(data as dynamic, is4k = false as boolean) as integer
+    files = msArray(msSeerrDownloads(msMap(msMap(data).mediaInfo), is4k))
     if files.count() = 0 then return 0
     eta = msText(files[0].estimatedCompletionTime)
     if eta = "" then return 0
@@ -1541,7 +1559,8 @@ function opRequestTitle(request as object) as object
     message = "The request could not be sent. Try again."
     if response.status = 200 or response.status = 201 then message = "Request sent."
     if response.status = 202 or response.status = 409 then message = "This has already been requested."
-    if response.status = 401 or response.status = 403 then message = "This account is not allowed to make that request."
+    if response.status = 403 then message = "This account is not allowed to make that request."
+    if response.status = 401 then message = "Sign in to the request server again in AerioTV Settings."
     return {ok: response.status = 200 or response.status = 201, message: message}
 end function
 

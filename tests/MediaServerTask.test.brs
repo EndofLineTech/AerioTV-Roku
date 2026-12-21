@@ -12,6 +12,7 @@ sub main()
     seerrBaseTests()
     seerrFindTests()
     failureTests()
+    seerrHttpsTests()
     itemAndTimelineTests()
     markTests()
     watchlistOpTests()
@@ -29,7 +30,7 @@ end function
 
 function seerrStore() as object
     store = plexStore()
-    store.seerrUrl = "http://seerr.test:5055"
+    store.seerrUrl = "http://seerr.lan:5055"
     store.seerrCookie = "connect.sid=old"
     return store
 end function
@@ -175,7 +176,7 @@ sub adoptRoutes(data as object)
 end sub
 
 sub adoptTests()
-    full = {plexAccount: {token: "fake-synced-token", name: "Alice", serverId: "srv-1", changedAt: 1766000000000&}, plex: {serverId: "srv-1", serverName: "Basement", changedAt: 1766000000000&}, seerr: {url: "http://seerr.test:5055", changedAt: 1766000000000&}, perProfile: {on: true, changedAt: 1766000000000&}}
+    full = {plexAccount: {token: "fake-synced-token", name: "Alice", serverId: "srv-1", changedAt: 1766000000000&}, plex: {serverId: "srv-1", serverName: "Basement", changedAt: 1766000000000&}, seerr: {url: "http://seerr.lan:5055", changedAt: 1766000000000&}, perProfile: {on: true, changedAt: 1766000000000&}}
     resetTask({clientId: "client-1", plexToken: "shared-token"})
     msStoreOwner("alice")
     adoptRoutes(full)
@@ -194,7 +195,7 @@ sub adoptTests()
     tCheck(household.separate = true, "the household's separate accounts setting")
     tEqual(household.main, msOwnSection(), "set by the main profile")
     tEqual(household.serverName, "Basement", "the household's server for setup")
-    tEqual(household.seerrUrl, "http://seerr.test:5055", "and its request server")
+    tEqual(household.seerrUrl, "http://seerr.lan:5055", "and its request server")
     ' The same change again is not news.
     tHttpReset()
     adoptRoutes(full)
@@ -263,21 +264,21 @@ sub seerrSignInTests()
     resetTask(plexStore())
     tEqual(opSeerrSignIn({address: "ftp://x"}), {ok: false, message: "That server address is not valid."}, "a bad address")
     resetTask({clientId: "client-1"})
-    tEqual(opSeerrSignIn({address: "seerr.test:5055"}), {ok: false, message: "Sign In to Plex first."}, "Plex first")
+    tEqual(opSeerrSignIn({address: "seerr.lan:5055"}), {ok: false, message: "Sign In to Plex first."}, "Plex first")
     resetTask(plexStore())
     tRoute("POST", "/api/v1/auth/plex", 200, {id: 1}, cookieHeaders("connect.sid=fresh"))
-    tEqual(opSeerrSignIn({address: "seerr.test:5055/api/v1/"}), {ok: true}, "signed in with the Plex account")
+    tEqual(opSeerrSignIn({address: "seerr.lan:5055/api/v1/"}), {ok: true}, "signed in with the Plex account")
     sent = tRequests("auth/plex")[0]
-    tEqual(sent.url, "http://seerr.test:5055/api/v1/auth/plex", "to the cleaned address")
+    tEqual(sent.url, "http://seerr.lan:5055/api/v1/auth/plex", "to the cleaned address")
     tEqual(ParseJson(sent.body), {authToken: "fake-account-token"}, "with the Plex token")
-    tEqual(msStoreRead().seerrUrl, "http://seerr.test:5055", "the address is kept")
+    tEqual(msStoreRead().seerrUrl, "http://seerr.lan:5055", "the address is kept")
     tEqual(msStoreRead().seerrCookie, "connect.sid=fresh", "with the session")
     tRoute("POST", "/api/v1/auth/plex", 200, {id: 1}, [])
-    tEqual(opSeerrSignIn({address: "seerr.test:5055"}), {ok: false, message: "The server did not accept this Plex account."}, "no session cookie")
+    tEqual(opSeerrSignIn({address: "seerr.lan:5055"}), {ok: false, message: "The server did not accept this Plex account."}, "no session cookie")
     tRoute("POST", "/api/v1/auth/plex", 403, {}, cookieHeaders("connect.sid=x"))
-    tEqual(opSeerrSignIn({address: "seerr.test:5055"}).message, "The server did not accept this Plex account.", "refused")
+    tEqual(opSeerrSignIn({address: "seerr.lan:5055"}).message, "The server did not accept this Plex account.", "refused")
     tRoute("POST", "/api/v1/auth/plex", 0, invalid)
-    tEqual(opSeerrSignIn({address: "seerr.test:5055"}), {ok: false, message: "The server cannot be reached right now."}, "unreachable")
+    tEqual(opSeerrSignIn({address: "seerr.lan:5055"}), {ok: false, message: "The server cannot be reached right now."}, "unreachable")
 end sub
 
 ' An expired session signs in again with the Plex account, once per task run.
@@ -321,7 +322,7 @@ end sub
 
 sub seerrBaseTests()
     resetTask(seerrStore())
-    tEqual(seerrBase(), "http://seerr.test:5055", "the request server's address")
+    tEqual(seerrBase(), "http://seerr.lan:5055", "the request server's address")
     store = seerrStore()
     store.seerrLocal = "http://10.0.0.5:5055"
     resetTask(store)
@@ -331,7 +332,7 @@ sub seerrBaseTests()
     tEqual(tRequests("/status").count(), 1, "one check per run")
     tEqual(tRequests("/status")[0].timeoutMs, 2500, "a quick check")
     resetTask(store)
-    tEqual(seerrBase(), "http://seerr.test:5055", "the main address when home does not answer")
+    tEqual(seerrBase(), "http://seerr.lan:5055", "the main address when home does not answer")
     tEqual(msRouteName(true), "home address", "route name home")
     tEqual(msRouteName(false), "main address", "route name main")
 end sub
@@ -341,18 +342,32 @@ sub seerrFindTests()
     tRoute("GET", "http://10.0.0.5:5055/api/v1/status", 200, tFixture("seerr-status"))
     found = opSeerrFind({synced: "requests.example.test", playlistUrl: "http://10.0.0.5:9191"})
     tEqual(found, {ok: true, address: "http://10.0.0.5:5055"}, "the first address that answers as a request server")
-    tEqual(tRequests("/status")[0].url, "http://requests.example.test/api/v1/status", "the synced address is tried first")
+    tEqual(tRequests("/status")[0].url, "https://requests.example.test/api/v1/status", "the synced address is tried first, by https on the internet")
     tRoute("GET", "http://10.0.0.5:5055/api/v1/status", 200, {name: "not seerr"})
     tEqual(opSeerrFind({synced: "", playlistUrl: "http://10.0.0.5:9191"}), {ok: false, address: ""}, "an answer that is not a request server")
 end sub
 
 ' Non-2xx answers, timeouts (status 0) and cancelled tasks all read as failures, never as data.
+sub seerrHttpsTests()
+    resetTask(plexStore())
+    tEqual(opSeerrSignIn({address: "http://requests.example.test"}).message, "A request server on the internet needs an https:// address.", "a Plex token is never sent readable over the internet")
+    tEqual(tRequests().count(), 0, "nothing is sent")
+end sub
+
 sub failureTests()
     resetTask(seerrStore())
     tRoute("GET", "/library/sections", 200, tFixture("plex-sections"))
     tRoute("GET", "/library/sections", 0, invalid, [], 1)
     tEqual(plexSectionsOn().count(), 0, "a timeout is no libraries")
-    tEqual(plexSectionsOn().count(), 3, "the next read works")
+    tEqual(plexSectionsOn().count(), 0, "a server that gave no answer is not asked again in the same request")
+    tEqual(tRequests("/library/sections").count(), 1, "so a screen read waits one time limit, not one per question")
+    tEqual(m.silent, [""], "and its titles are not taken for gone, with Plex alone too")
+    tRoute("GET", "/library/onDeck", 200, tFixture("plex-ondeck"))
+    tEqual(plexCards("/library/onDeck").count(), 0, "nothing else is asked of it")
+    m.top.request = {op: "plexSections"}
+    runMediaRequest()
+    tEqual(m.top.result.sections.count(), 3, "the next request asks again")
+    m.top.request = {role: "admin"}
     tRoute("GET", "/library/onDeck", 302, tFixture("plex-ondeck"))
     tEqual(plexCards("/library/onDeck").count(), 0, "a redirect is not data")
     tRoute("GET", "/library/onDeck", 200, tFixture("plex-ondeck"))
@@ -515,7 +530,8 @@ sub heldReportTests()
     tEqual(kept.count(), 1, "only the report for a title Plex did not answer about is kept")
     tEqual(kept[0].key, "999", "the one still waiting")
     tEqual(tRequests("/:/").count(), before, "nothing was sent for the dropped ones")
-    ' A held watched mark is sent as a scrobble once Plex knows the title.
+    ' A held watched mark is sent as a scrobble once Plex knows the title, in a later request.
+    m.away = invalid
     tRoute("GET", "/library/metadata/999", 200, {MediaContainer: {Metadata: [{ratingKey: "999", type: "movie", title: "X", lastViewedAt: 0}]}})
     flushPlexReports()
     tEqual(msStoreRead().pendingReports, [], "sent")
