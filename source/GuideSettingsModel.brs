@@ -182,6 +182,25 @@ function orderGuideIds(preferred as object, available as object) as object
     return result
 end function
 
+' Manual group order: the saved order, reconciled against the live groups.
+' All Channels, Favorites and Recently Watched missing from the saved order go
+' to the TOP (Apple parity); new server groups still go to the bottom. A token
+' the user moved stays where they put it.
+function orderManualGroupIds(preferred as object, available as object) as object
+    saved = {}
+    for each id in preferred
+        saved[id] = true
+    end for
+    top = []
+    for each id in available
+        if (id = "all" or id = "favorites" or id = "recent") and not saved.doesExist(id) then top.push(id)
+    end for
+    first = []
+    first.append(top)
+    first.append(preferred)
+    return orderGuideIds(first, available)
+end function
+
 function organizedGroups(server as object, collections as object, settings as object, includeHidden = false as boolean, channels = invalid as dynamic) as object
     groups = [{id: "all", name: "All Channels"}, {id: "favorites", name: "Favorites"}, {id: "recent", name: "Recently Watched"}]
     extras = []
@@ -211,7 +230,7 @@ function organizedGroups(server as object, collections as object, settings as ob
         ids.push(g.id)
         byId[g.id] = g
     end for
-    if settings.groupSort = "manual" then ids = orderGuideIds(settings.groupOrder, ids)
+    if settings.groupSort = "manual" then ids = orderManualGroupIds(settings.groupOrder, ids)
     normalIds = []
     collectionIds = []
     for each id in ids
