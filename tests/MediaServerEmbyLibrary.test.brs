@@ -253,6 +253,20 @@ sub buttonTests()
     tEqual(fieldOf(menu, "label"), ["Mark as Watched", "Play from the Start", "Resume from Emby", "Resume from Plex"], "on both, from either")
     tEqual([menu[0].keys, menu[2].ratingKey, menu[2].start], [["emby-8d3c:212", "9"], "emby-8d3c:212", 60], "marked on both")
     tEqual([menu[1].ratingKey, menu[3].ratingKey], ["emby-8d3c:212", "9"], "the start plays the first server's copy")
+    ' A season's.
+    season = [{season: 1, ratingKey: "emby-8d3c:1", plexKey: "1", viewCount: 1, viewOffset: 0}, {season: 1, ratingKey: "2", viewCount: 0, viewOffset: 0}, {season: 1, ratingKey: "3", viewCount: 1, viewOffset: 60}, {season: 2, ratingKey: "4", viewCount: 0, viewOffset: 0}]
+    mark = msSeasonMark(season, 1)
+    tEqual([mark.id, mark.label, mark.keys], ["watched", "Mark Season 1 as Watched", ["2", "3"]], "only what is not watched yet")
+    season[0].marksDiffer = true
+    tEqual(msSeasonMark(season, 1).keys, ["emby-8d3c:1", "1", "2", "3"], "and what one server has as not watched")
+    season[1].viewCount = 1
+    season[2].viewOffset = 0
+    season[0].marksDiffer = false
+    mark = msSeasonMark(season, 1)
+    tEqual([mark.id, mark.label, mark.keys], ["seasonClear", "Mark Season 1 as Unwatched", ["emby-8d3c:1", "1", "2", "3"]], "all of it watched")
+    menu = msSeasonClearMenu(mark)
+    tEqual([menu[0].label, menu[1].id, menu[1].keys.count()], ["Cancel", "unwatched", 4], "asked first, on Cancel")
+    tEqual(msSeasonMark(season, 9), invalid, "no such season")
     tEqual(msMarkRequest("watched", ["7", ""]), {op: "plexMark", mark: "watched", ratingKey: "7", hide: ""}, "a Plex title is marked as before")
     tEqual(msMarkRequest("watched", ["7", "emby-8d3c:101"]).keys, ["7", "emby-8d3c:101"], "every copy")
     tEqual(msMarkRequest("removeContinue", ["emby-8d3c:212"], "emby-8d3c:200").hide, "emby-8d3c:200", "by its show")

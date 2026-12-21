@@ -225,6 +225,8 @@ sub onTitleMore(item as object)
         m.titleNote.text = "Removed from My Requests."
     else if item.id = "watched" or item.id = "unwatched"
         runTask("mark", msMarkRequest(item.id, item.keys))
+    else if item.id = "seasonClear"
+        openPicker("episode", "Clear all Season " + item.season.toStr() + " progress?", msSeasonClearMenu(item), 0)
     else if item.id = "episodeStart"
         play(item.ratingKey, item.start)
     end if
@@ -476,7 +478,7 @@ sub focusStop(index as integer)
     end if
 end sub
 
-' Up and down between the page's sections; * for an episode's or related title's options.
+' Up and down between the page's sections; * for a season's, episode's or related title's options.
 function titleKey(key as string) as boolean
     if m.view <> "title" or m.titlePage = invalid or m.categoryPicker.visible then return false
     if m.buttons.active then return false
@@ -491,7 +493,26 @@ function titleKey(key as string) as boolean
     if key = "options" and m.episodeRow.hasFocus()
         e = m.shownEpisodes[m.episodeRow.rowItemFocused[1]]
         if e = invalid then return true
-        openPicker("episode", "S" + e.season.toStr() + " E" + e.episode.toStr() + "  " + e.title, msEpisodeMenu(e), 0)
+        menu = msEpisodeMenu(e)
+        ' A show with one season has no pill to press * on.
+        if not m.seasonPills.visible
+            mark = msSeasonMark(m.title.episodes, e.season)
+            if mark <> invalid then menu.push(mark)
+        end if
+        openPicker("episode", "S" + e.season.toStr() + " E" + e.episode.toStr() + "  " + e.title, menu, 0)
+        return true
+    end if
+    if key = "options" and m.seasonPills.hasFocus()
+        choice = m.seasonChoices[m.seasonPills.rowItemFocused[1]]
+        if choice = invalid or choice.state <> "plex" then return true
+        mark = msSeasonMark(m.title.episodes, choice.number)
+        if mark = invalid then return true
+        ' The page stays on the season being marked.
+        m.seasonNow = choice.number
+        drawSeasonPills()
+        drawEpisodes()
+        layoutTitle()
+        openPicker("episode", "Season " + choice.number.toStr(), [mark], 0)
         return true
     end if
     if key = "options" and m.relatedRow.hasFocus()

@@ -84,6 +84,36 @@ function sendSteps(lists as object) as object
     return oks
 end function
 
+' A season is many copies: eight are told at a time, and a server that took none of its share is not
+' asked again.
+function sendGroups(copies as object, lists as object) as object
+    size = 8
+    if lists.count() <= size then return sendSteps(lists)
+    oks = []
+    away = {}
+    for at = 0 to lists.count() - 1 step size
+        group = []
+        took = {}
+        last = at + size - 1
+        if last >= lists.count() then last = lists.count() - 1
+        for i = at to last
+            server = copyServer(copies[i].key)
+            if away.doesExist(server) then group.push([]) else group.push(lists[i])
+        end for
+        answers = sendSteps(group)
+        for i = at to last
+            server = copyServer(copies[i].key)
+            oks.push(answers[i - at])
+            if not took.doesExist(server) then took[server] = false
+            if answers[i - at] then took[server] = true
+        end for
+        for each server in took
+            if not took[server] then away[server] = true
+        end for
+    end for
+    return oks
+end function
+
 ' ---- What a server did not take ----
 
 function copyServer(key as string) as string
@@ -97,7 +127,7 @@ function tellCopies(copies as object, states as object, position as integer) as 
     for i = 0 to copies.count() - 1
         lists.push(reportSteps(copies[i], states[i], position))
     end for
-    oks = sendSteps(lists)
+    oks = sendGroups(copies, lists)
     held = msArray(m.store.pendingReports)
     changed = false
     reached = false

@@ -362,6 +362,27 @@ sub markTests()
     markEverywhere({mark: "removeContinue", keys: ["emby-8d3c:101"]})
     tCheck(msStoreRead().embyHidden["emby-8d3c:101"] <> invalid, "or by itself")
     tCheck(not markEverywhere({mark: "watched", keys: ["emby-other:1"]}).ok, "no server for it")
+    ' A season, in groups; Emby being away is asked once, and told all of it later.
+    keys = []
+    for i = 201 to 210
+        keys.push("emby-8d3c:" + i.toStr())
+        keys.push(i.toStr())
+    end for
+    resetTask(bothStore())
+    routes()
+    tRoute("POST", "/PlayedItems/2", 200, {})
+    tCheck(runOp({op: "plexMark", mark: "watched", ratingKey: keys[0], keys: keys}).ok, "a season")
+    tEqual([tRequests("/:/scrobble").count(), tRequests("/PlayedItems/").count()], [10, 10], "every episode on both")
+    tEqual(GetGlobalAA().tBatches, [8, 8, 4], "eight at a time")
+    resetTask(bothStore())
+    routes()
+    tRoute("POST", "/PlayedItems/2", 0, invalid)
+    oks = sendGroups([{key: "201"}], [[]])
+    tEqual(oks, [false], "nothing to send")
+    tCheck(runOp({op: "plexMark", mark: "watched", ratingKey: keys[0], keys: keys}).ok, "Plex took it")
+    tEqual([tRequests("/:/scrobble").count(), tRequests("/PlayedItems/").count()], [10, 4], "Emby is not asked again")
+    held = msStoreRead().pendingReports
+    tEqual([held.count(), held[0].key, held[9].key, held[9].watched], [10, "emby-8d3c:201", "emby-8d3c:210", "yes"], "all ten are held for it")
     ' A Plex home goes the way it always did.
     resetTask(plexStore())
     routes()
