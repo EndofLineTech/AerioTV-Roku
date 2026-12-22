@@ -90,7 +90,10 @@ sub onUnifiedSearchVodSelection(event as object)
     if kind <> "movie" and kind <> "series" then return
     if not CreateObject("roRegex", "^[1-9][0-9]{0,9}$", "").isMatch(textValue(selection.id)) then return
     m.unifiedSearchReturn = {account: m.accountIdentity, scope: selection.scope}
+    ' The playlist's own page has the title, also with a media server signed in.
+    m.mediaBypass = true
     openVodLibrary(kind)
+    m.mediaBypass = false
     if m.page <> "library"
         m.unifiedSearchReturn = invalid
         return

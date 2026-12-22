@@ -303,6 +303,17 @@ sub hiddenTests()
     tEqual(msHiddenIndex(list, msCard({kind: "movie", title: "Glass Orchard", year: 2026, playlistId: "7", key: "playlist:7"})), 0, "found by title too")
     tEqual(msHiddenIndex(list, msCard({kind: "series", title: "Glass Orchard", year: 2026, key: "x"})), -1, "a show is another title")
     tEqual(msHiddenToggle(list, card).count(), 0, "unhidden")
+    many = []
+    for i = 1 to 52
+        many = msHiddenToggle(many, msCard({kind: "movie", title: "Film " + i.toStr(), tmdbId: i.toStr()}))
+    end for
+    tEqual([many.count(), many[0].tmdbId, many[49].tmdbId], [50, "3", "52"], "fifty hidden titles at most, the newest")
+    tCheck(instr(1, msHomeEmpty({emby: {}}, false), "Connect Plex or a request server") > 0, "nothing connected gives nothing")
+    tEqual(msHomeEmpty({}, true), "The media server did not answer. Open For You again to try once more.", "a server that did not answer is said to")
+    tCheck(msPlaylistArt("http://list.test/api/vod/vodlogos/7/cache/", "http://list.test/"), "the playlist server's own picture")
+    tCheck(not msPlaylistArt("http://pictures.test/api/vod/vodlogos/7/cache/", "http://list.test"), "another server's")
+    tCheck(not msPlaylistArt("http://list.test.example/api/vod/vodlogos/7/cache/", "http://list.test"), "one that only starts alike")
+    tCheck(not msPlaylistArt("http://list.test/api/vod/vodlogos/7/cache/", ""), "no playlist server")
     tEqual(msWithoutHidden([card, msCard({title: "Other", tmdbId: "1"})], list).count(), 1, "hidden titles are left out")
     cards = [card]
     msWithoutHidden(cards, []).push("marker")
@@ -405,6 +416,11 @@ sub plexCopyTests()
     tEqual(msPlexCopy(items, "", "Part Two", 2024), invalid, "not by its last words")
     tEqual(msPlexCopy(items, "", "Northern Static", 1999), invalid, "a different year")
     tEqual(msPlexCopy(items, "", "", 0), invalid, "no name")
+    twins = [{title: "The Visitor", year: 0, tmdbId: "11"}, {title: "The Visitor", year: 2007, tmdbId: "12"}, {title: "The Visitor", year: 0, tmdbId: ""}]
+    tEqual(msPlexCopy([twins[0]], "12", "The Visitor", 2007), invalid, "the same name with another TMDB id is another film")
+    tEqual(msPlexCopy([twins[1]], "13", "The Visitor", 2007), invalid, "in the same year too")
+    tEqual(msPlexCopy(twins, "14", "The Visitor", 2007), twins[2], "one without an id may be it")
+    tEqual(msPlexCopy([twins[0]], "", "The Visitor", 2007), twins[0], "so may one when the playlist has no id")
     episodes = [{season: 1, episode: 1}, {season: 2, episode: 1}]
     tEqual(msPlexEpisode(episodes, 2, 1), episodes[1], "an episode by numbers")
     tEqual(msPlexEpisode(episodes, 3, 1), invalid, "none")

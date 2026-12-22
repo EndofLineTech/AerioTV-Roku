@@ -160,6 +160,7 @@ end function
 function msPlayButtons(title as object) as object
     out = []
     card = title.card
+    silent = msMap(title.silent)
     copies = []
     for each kind in msOtherKinds()
         copies.push({label: kind, key: card[msKeyField(kind)], movie: title[lcase(kind) + "Movie"], nextUp: title[lcase(kind) + "Next"], id: lcase(kind)})
@@ -169,6 +170,9 @@ function msPlayButtons(title as object) as object
         if msText(copy.key) <> ""
             if card.kind = "movie" and copy.movie <> invalid
                 out.push({id: copy.id, label: msPlayLabel(copy.label, copy.movie.viewOffset, copy.movie.duration, 0, 0), item: copy.movie})
+            else if card.kind = "movie" and silent[copy.id] = true
+                ' Its server did not answer: the title is still there to try.
+                out.push({id: copy.id, label: msPlayLabel(copy.label, 0, 0, 0, 0), item: {ratingKey: copy.key, viewOffset: 0, duration: 0, seenAt: 0}})
             else if card.kind = "series" and copy.nextUp <> invalid
                 e = copy.nextUp
                 out.push({id: copy.id, label: msPlayLabel(copy.label, e.viewOffset, e.duration, e.season, e.episode), item: e})

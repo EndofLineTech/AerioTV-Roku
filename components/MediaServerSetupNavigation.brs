@@ -11,7 +11,7 @@ function offerMediaServerSetup() as boolean
     stepName = msSetupStep(currentUserSettingsRole(), msConfigured(), household.setupOffered = true, msText(household.serverName))
     if stepName = "skip" then return false
     msHouseholdWrite({setupOffered: true})
-    m.msSetup = {phase: "intro", emby: stepName = "offer"}
+    m.msSetup = {phase: "intro", emby: stepName = "offer", session: currentUserSessionId()}
     copy = msSetupCopy(stepName, msText(household.serverName))
     showMediaSetupDialog(copy.title, copy.message, copy.buttons)
     return true
@@ -45,6 +45,7 @@ end sub
 sub onMediaSetupChoice(event as object)
     if m.msSetup = invalid or m.msSetupDialog = invalid then return
     if not m.msSetupDialog.isSameNode(event.getRoSGNode()) then return
+    if mediaSetupLeft() then return
     index = event.getData()
     phase = m.msSetup.phase
     if phase = "intro"
@@ -111,6 +112,7 @@ end function
 sub onMediaSetupClosed(event as object)
     if m.msSetupDialog = invalid then return
     if not m.msSetupDialog.isSameNode(event.getRoSGNode()) then return
+    if m.msSetup <> invalid and mediaSetupLeft() then return
     if m.msSetup <> invalid and m.msSetup.phase = "found"
         askMediaSetupSameAccount()
     else
@@ -126,12 +128,21 @@ sub runMediaSetupTask(request as object)
     task = msNewNode("MediaServerTask")
     task.observeField("result", "onMediaSetupResult")
     task.request = request
+    tagTaskForCurrentUser(task)
     task.control = "RUN"
     m.msSetupTask = task
 end sub
 
+' The step belongs to the profile it was offered to, and ends when another takes over.
+function mediaSetupLeft() as boolean
+    if m.msSetup.session = currentUserSessionId() then return false
+    finishMediaServerSetup()
+    return true
+end function
+
 sub onMediaSetupResult(event as object)
     if m.msSetup = invalid then return
+    if mediaSetupLeft() or not isCurrentTaskEvent(event, m.msSetupTask) then return
     result = event.getData()
     op = result.op
     if left(m.msSetup.phase, 8) = "jellyfin"
@@ -337,6 +348,7 @@ end sub
 
 sub onMediaSetupTick()
     if m.msSetup = invalid or (m.msSetup.pin = invalid and m.msSetup.embyPin = invalid and m.msSetup.jellyfinCode = invalid) then stopMediaSetupClock() : return
+    if mediaSetupLeft() then return
     m.msSetup.tries++
     ' Plex codes last about fifteen minutes.
     if m.msSetup.tries > 450

@@ -649,11 +649,27 @@ sub titleTests()
     plexLibraryRoutes()
     tRoute("GET", "/library/metadata/101", 200, {MediaContainer: {Metadata: []}})
     found = opTitle({card: msCard({kind: "movie", title: "The Harbour Light", year: 2021, tmdbId: "900101"})})
-    tEqual(found.card.ratingKey, "", "a Plex key that does not answer is dropped")
+    tEqual(found.card.ratingKey, "", "a Plex key with no title behind it is dropped")
     m.top.playlist = dispatcharrPlaylist()
     found = opTitle({card: msCard({kind: "movie", title: "Northern Static", year: 2023})})
     tEqual(found.card.playlistId, "501", "the playlist's copy")
     tEqual(found.card.badge, "Plex + Playlist", "on both")
+    ' Plex is off: the movie is not gone, so it is not offered as a request.
+    resetTask(seerrStore())
+    seerrRoutes()
+    away = opTitle({card: msCard({kind: "movie", title: "Northern Static", year: 2023, tmdbId: "900102", ratingKey: "102", status: 1})})
+    tEqual([away.card.ratingKey, away.movie], ["102", invalid], "a server that did not answer keeps its title")
+    tEqual(msRequestLabel(away.card, []), "", "which is not requested again")
+    buttons = msPlayButtons(away)
+    tEqual([buttons.count(), buttons[0].label, buttons[0].item.ratingKey], [1, "Play from Plex", "102"], "and can still be played")
+    ' The request server knows Plex has it, but nobody is signed in to Plex here.
+    alone = seerrStore()
+    alone.serverUri = ""
+    alone.serverToken = ""
+    resetTask(alone)
+    seerrRoutes()
+    away = opTitle({card: msCard({kind: "movie", title: "Northern Static", year: 2023, tmdbId: "900102", ratingKey: "102", status: 5})})
+    tEqual([msHasPlex(m.store), msPlayButtons(away)], [false, []], "no play button for a server that is not signed in")
 end sub
 
 sub requestTests()

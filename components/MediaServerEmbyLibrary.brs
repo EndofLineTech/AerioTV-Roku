@@ -107,8 +107,9 @@ function opEmbyWatch(request as object) as object
         end if
     end for
     ok = lists.count() > 0
-    held = msArray(m.store.pendingFavorites)
     sent = sendSteps(lists)
+    m.store.pendingFavorites = msStoreRead().pendingFavorites
+    held = msArray(m.store.pendingFavorites)
     for i = 0 to sent.count() - 1
         ' What a server did not take is sent again before its favorites are next shown.
         if sent[i] then held = msPendingWithout(held, changes[i].server, changes[i].key) else held = msPendingAdd(held, changes[i])
@@ -140,7 +141,7 @@ sub sendHeldFavorites()
         away = lists[i].count() = 0 and serverAway(msText(held[i].server))
         if (lists[i].count() > 0 and not sent[i]) or away then kept.push(held[i])
     end for
-    m.store = msStoreWrite({pendingFavorites: kept})
+    m.store = msStoreWrite({pendingFavorites: msPendingSettle(msStoreRead().pendingFavorites, held, kept)})
 end sub
 
 ' ---- Library, marks and search ----

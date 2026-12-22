@@ -47,6 +47,7 @@ sub onItem(event as object)
 end sub
 
 sub start(position as integer)
+    endPlexStream()
     item = m.source.item
     kbps = msQualities()[m.quality].kbps
     content = CreateObject("roSGNode", "ContentNode")
@@ -64,6 +65,7 @@ sub start(position as integer)
         limit = kbps
         if limit = 0 then limit = 20000
         session = m.source.clientId + "-" + CreateObject("roDateTime").asSeconds().toStr()
+        m.plexSession = session
         content.url = m.source.uri + "/video/:/transcode/universal/start.m3u8?hasMDE=1&path=" + msEncode("/library/metadata/" + item.ratingKey) + "&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=1&videoQuality=100&maxVideoBitrate=" + limit.toStr() + "&session=" + msEncode(session) + "&X-Plex-Platform=Roku&X-Plex-Product=AerioTV&X-Plex-Client-Identifier=" + msEncode(m.source.clientId)
         content.streamFormat = "hls"
     else
@@ -73,6 +75,19 @@ sub start(position as integer)
         content.streamFormat = format
     end if
     playContent(content, headers, item, position)
+end sub
+
+' Tells Plex to end the stream it was converting, on a change of quality and when playback ends. It
+' would go on for a while by itself. Emby's and Jellyfin's end with their own reports.
+sub endPlexStream()
+    if msText(m.plexSession) = "" then return
+    task = CreateObject("roSGNode", "MediaServerTask")
+    tagTaskForCurrentUser(task)
+    task.request = {op: "endTranscode", session: m.plexSession}
+    task.control = "RUN"
+    m.plexSession = ""
+    ' Kept until the next one, so it is not let go before it runs.
+    m.ender = task
 end sub
 
 sub playContent(content as object, headers as object, item as object, position as integer)
@@ -163,6 +178,7 @@ sub stopMedia()
     end if
     m.clock.control = "stop"
     m.video.control = "stop"
+    endPlexStream()
     m.skip.visible = false
     m.note.text = ""
     m.previous = invalid

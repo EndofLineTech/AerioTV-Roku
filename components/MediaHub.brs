@@ -196,6 +196,10 @@ sub onTaskResult(event as object)
         ' With several servers, one that did not answer keeps the titles it last gave.
         result.rows = msKeepSilentRows(m.homeRows[kind], result.rows, result.silent)
         m.homeRows[kind] = result.rows
+        if m.homeSilent = invalid then m.homeSilent = {}
+        m.homeSilent[kind] = msArray(result.silent).count() > 0
+        ' Nothing to show because a server was away: coming back asks again at once.
+        if m.homeSilent[kind] and result.rows.count() = 0 then m.homeAge.delete(kind)
         if type(result.matchCache) = "roAssociativeArray" then m.matchCache = result.matchCache
         noteDownloads(result.rows)
         if m.sub = "foryou" and kind = m.kind then drawRows()
@@ -341,7 +345,7 @@ function cardNode(parent as object, card as object) as object
         shown.append(card)
         shown.badge = badge
     end if
-    node.addFields({card: shown, headers: headers})
+    node.addFields({card: shown, headers: headers, playlistBase: msText(m.top.config.baseUrl)})
     return node
 end function
 
@@ -500,8 +504,7 @@ sub drawRows()
     else if content.getChildCount() > 0
         if hadFocus then m.rows.setFocus(true)
     else
-        m.status.text = "Nothing to show yet. Connect Plex or a request server in AerioTV Settings."
-        if msHasOther(m.store) then m.status.text = "Nothing to show yet. Connect a request server in AerioTV Settings."
+        m.status.text = msHomeEmpty(m.store, m.homeSilent <> invalid and m.homeSilent[m.kind] = true)
     end if
     updateCredit()
     if m.wantContent = true and content.getChildCount() > 0 then focusContent()

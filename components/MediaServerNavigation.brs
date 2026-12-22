@@ -304,12 +304,16 @@ sub onVodDetailOpened(event as object)
     task = msNewNode("MediaServerTask")
     task.request = {op: "playlistPlexState", key: item.key, kind: item.kind, tmdbId: textValue(item.tmdbId), title: textValue(item.title), year: textValue(item.year).toInt(), seriesTmdbId: textValue(item.seriesTmdbId), seriesTitle: textValue(item.seriesTitle), season: textValue(item.season).toInt(), episode: textValue(item.episode).toInt()}
     task.observeField("result", "onPlaylistPlexState")
+    tagTaskForCurrentUser(task)
     task.control = "RUN"
     m.plexStateTask = task
     m.plexStateItem = item
+    m.plexStateFor = m.accountIdentity
 end sub
 
 sub onPlaylistPlexState(event as object)
+    ' An answer for a page since left, or for a profile no longer watching, is not this one's to save.
+    if not isCurrentTaskEvent(event, m.plexStateTask) or m.plexStateFor <> m.accountIdentity then return
     result = event.getData()
     item = m.plexStateItem
     m.plexStateTask = invalid

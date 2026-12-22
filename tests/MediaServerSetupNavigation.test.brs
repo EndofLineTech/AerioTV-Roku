@@ -14,6 +14,7 @@ sub main()
     closeTests()
     directTests()
     clockTests()
+    profileTests()
     tDone("MediaServerSetupNavigation")
 end sub
 
@@ -62,7 +63,39 @@ sub choose(index as integer)
     onMediaSetupChoice(tEvent(m.msSetupDialog, index))
 end sub
 
+' Another profile takes over while a server answers: the step was the last one's.
+sub profileTests()
+    for each late in ["answer", "tick", "press", "close"]
+        resetScene()
+        m.global = {activeusersession: "one"}
+        offerMediaServerSetup()
+        startMediaSetupSignIn("Plex")
+        answer({op: "pinCreate", ok: true, pin: {id: "1", code: "C"}})
+        tCheck(not mediaSetupLeft() and m.msSetup <> invalid, "the step goes on while the profile is the same")
+        count = tNodesOf("MediaServerTask").count()
+        m.global.activeusersession = "two"
+        if late = "answer"
+            answer({op: "pinCheck", ok: true})
+        else if late = "tick"
+            onMediaSetupTick()
+        else
+            m.msSetup.phase = "found"
+            m.msSetup.seerrUrl = "http://requests.test"
+            if late = "press" then choose(0) else onMediaSetupClosed(tEvent(m.msSetupDialog, true))
+        end if
+        tEqual([m.msSetup, m.msSetupDialog, tNodesOf("MediaServerTask").count()], [invalid, invalid, count], "the step ends at the late " + late + ", with nothing asked for the next profile")
+    end for
+    resetScene()
+    offerMediaServerSetup()
+    startMediaSetupSignIn("Plex")
+    early = m.msSetupTask
+    startMediaSetupSignIn("Emby")
+    onMediaSetupResult(tEvent(early, {op: "pinCreate", ok: true, pin: {id: "1", code: "C"}}))
+    tEqual([m.msSetup.phase, m.msSetup.pin], ["embyPin", invalid], "an answer to a question given up is left alone")
+end sub
+
 sub answer(result as object)
+    if m.msSetup <> invalid and m.msSetupTask = invalid then runMediaSetupTask({op: result.op})
     onMediaSetupResult(tEvent(m.msSetupTask, result))
 end sub
 

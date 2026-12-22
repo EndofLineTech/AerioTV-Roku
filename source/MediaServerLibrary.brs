@@ -135,6 +135,13 @@ function msLibraryEmpty(kind as string, query as string, pickName as string, una
     return "No Movies"
 end function
 
+' For You with nothing on it. A server that did not answer is not one still to be connected.
+function msHomeEmpty(store as object, unanswered as boolean) as string
+    if unanswered then return "The media server did not answer. Open For You again to try once more."
+    if msHasOther(store) then return "Nothing to show yet. Connect a request server in AerioTV Settings."
+    return "Nothing to show yet. Connect Plex or a request server in AerioTV Settings."
+end function
+
 ' A Library poster's badge, the same on every screen as on the other AerioTV apps: a download on
 ' its way, else where the title plays from or how its request stands.
 function msLibraryBadge(card as object) as string
@@ -365,11 +372,15 @@ function msHiddenIndex(list as object, card as object) as integer
     return -1
 end function
 
+' Fifty at most, the newest, since the registry is small.
 function msHiddenToggle(list as object, card as object) as object
     out = []
     out.append(list)
     at = msHiddenIndex(out, card)
     if at >= 0 then out.delete(at) else out.push(msHiddenEntry(card))
+    while out.count() > 50
+        out.shift()
+    end while
     return out
 end function
 
@@ -522,13 +533,15 @@ end function
 
 ' ---- Plex watch state from playlist playback ----
 
-' Plex's copy of a playlist title: the same TMDB id, else the same name and year.
+' Plex's copy of a playlist title: the same TMDB id, else the same name and year. Two different ids
+' are two titles, whatever they are called.
 function msPlexCopy(items as object, tmdbId as string, title as string, year as integer) as dynamic
     named = invalid
     wanted = msCleanTitle(title)
     for each item in items
         if tmdbId <> "" and item.tmdbId = tmdbId then return item
-        if named = invalid and wanted <> "" and msCleanTitle(item.title) = wanted and (year = 0 or item.year = 0 or item.year = year) then named = item
+        differs = tmdbId <> "" and msText(item.tmdbId) <> ""
+        if named = invalid and not differs and wanted <> "" and msCleanTitle(item.title) = wanted and (year = 0 or item.year = 0 or item.year = year) then named = item
     end for
     return named
 end function

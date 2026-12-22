@@ -500,10 +500,36 @@ sub detailOpenedTests()
     onVodDetailOpened(tEvent(invalid, item))
     onPlaylistPlexState(tEvent(tLastNode("MediaServerTask"), {ok: true, key: "v501", mark: {viewCount: 1, offset: 0, seenAt: 2000000000, duration: 6000}}))
     tEqual(m.tSaved.count(), 0, "this Roku's newer play is kept")
-    onPlaylistPlexState(tEvent(invalid, {ok: true, key: "other", mark: {}}))
-    onPlaylistPlexState(tEvent(invalid, {ok: false, key: "v501"}))
-    onPlaylistPlexState(tEvent(invalid, invalid))
+    for each answer in [{ok: true, key: "other", mark: {}}, {ok: false, key: "v501"}, invalid]
+        onVodDetailOpened(tEvent(invalid, item))
+        onPlaylistPlexState(tEvent(tLastNode("MediaServerTask"), answer))
+    end for
     tEqual(m.tSaved.count(), 0, "a stale, failed or empty answer changes nothing")
+    ' Another title's page opened meanwhile: only the newest lookup counts.
+    msStoreWrite({playlistSeen: {}})
+    newer = {ok: true, key: "v501", mark: {viewCount: 1, offset: 0, seenAt: 2000000000, duration: 6000}}
+    onVodDetailOpened(tEvent(invalid, item))
+    task = tLastNode("MediaServerTask")
+    onVodDetailOpened(tEvent(invalid, item))
+    onPlaylistPlexState(tEvent(task, newer))
+    tEqual(m.tSaved.count(), 0, "an overtaken lookup changes nothing")
+    onPlaylistPlexState(tEvent(tLastNode("MediaServerTask"), newer))
+    tEqual(m.tSaved.count(), 1, "the newest one does")
+    ' The profile changes before the server answers: the mark is the last one's.
+    m.tSaved = []
+    m.global = {activeusersession: "one"}
+    onVodDetailOpened(tEvent(invalid, item))
+    task = tLastNode("MediaServerTask")
+    m.global.activeusersession = "two"
+    onPlaylistPlexState(tEvent(task, newer))
+    tEqual(m.tSaved.count(), 0, "one profile's watched mark is never saved for the next")
+    m.global.activeusersession = "one"
+    onVodDetailOpened(tEvent(invalid, item))
+    m.accountIdentity = "bob"
+    onPlaylistPlexState(tEvent(tLastNode("MediaServerTask"), newer))
+    tEqual(m.tSaved.count(), 0, "nor for another account")
+    m.accountIdentity = "alice"
+    m.global = invalid
     msStoreWrite({playlistWatch: false})
     count = tNodesOf("MediaServerTask").count()
     onVodDetailOpened(tEvent(invalid, item))

@@ -34,6 +34,8 @@ sub check()
 end sub
 
 sub onReady(event as object)
+    ' Not the next profile's news.
+    if not isCurrentTaskEvent(event, m.task) then return
     announce(msText(event.getData().message))
 end sub
 

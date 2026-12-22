@@ -85,7 +85,8 @@ Rules for every reading call and parser:
 - Each task calls `msPinOwner` as it starts, so what it stores goes to the profile it began for.
 - Tasks started outside `runTask` need the same care by hand: `tagTaskForCurrentUser` when made,
   `isCurrentTaskEvent` or an equal check of profile and session when the answer lands, observers
-  removed when replaced. `onServerPlayed` shows the check.
+  removed when replaced. `onServerPlayed` and `onPlaylistPlexState` show the check. The first-run step
+  ends when the profile it was offered to is no longer the one in use (`mediaSetupLeft`).
 - Associative arrays are copied each time they cross a field. A task cannot change the caller's card,
   and reading `m.top.config` in a loop copies it each time: read it once.
 - Plain names in the Task (`m.store`, `m.silent`, `m.away`, `m.ahead`) live for one request.
@@ -128,10 +129,12 @@ Rules for every reading call and parser:
   asked again in that request (`serverAway`), so one screen waits one time limit.
 - Results carry `silent`, the tags of those servers ("" is Plex). `msKeepSilentRows` puts the titles only
   they have back into the rows that hold server titles (`msServerRow`), and `msLibraryEmpty` says "The
-  media server did not answer. Open Library again to try once more." instead of calling it empty.
+  media server did not answer. Open Library again to try once more." instead of calling it empty;
+  `msHomeEmpty` does the same for For You.
 - A watch report or favorite a server did not take is held in the registry and sent later
   (`msPendingAdd`, `sendHeldFavorites`), unless the server saw the title since or 30 days passed
-  (`msPendingStale`). A mark that fails in a home with only Plex is not held; the page says so.
+  (`msPendingStale`). Sending is slow, so the held list is read again before it is written
+  (`msPendingSettle`): what another task held meanwhile stays. A mark that fails in a home with only Plex is not held; the page says so.
 - The request server tries its home address first, for 2.5 seconds (`seerrBase`). A 403 can mean an ended
   session, so `seerrSessionGone` asks who is signed in before believing it.
 - Profiles share one sign-in unless one arrives through Dispatcharr Sync or the household keeps accounts
@@ -163,7 +166,7 @@ Rules for every reading call and parser:
 | Playlist lookups for badges | 120 a refresh, 4 at a time; a match is remembered an hour, a miss 30 minutes |
 | Continue Watching, Recommended, New, My Requests | 12, 20, 20 (30 days), 10 |
 | Watchlist, ready titles, dismissed, waiting requests | 25, 12, 60, 100 |
-| Held reports, held favorites, titles hidden from Continue Watching | 50 each |
+| Held reports, held favorites, hidden titles, titles hidden from Continue Watching | 50 each |
 | When a playlist title was last played here | 200 |
 
 The whole account state is one JSON text in the registry (`msStoreWrite` reads, changes and writes all of
@@ -310,19 +313,7 @@ Devices in one home run different versions and platforms, some without this feat
 
 Read in the code. Do not copy these patterns, and correct this list when one is fixed.
 
-- `opTitle` takes a Plex movie that did not answer for one Plex no longer has, so its page loses the
-  play button and can offer a request. The Emby and Jellyfin half asks `serverSilent` first. The title
-  page has no text for a server that is off; opening it again asks again.
-- `onPlaylistPlexState` checks the title but not the profile, and its task carries no session tag. The
-  first-run step's tasks (`runMediaSetupTask`) carry none either.
-- `components/MediaPlayer.brs` starts each Plex transcode under a new session id and never tells Plex to
-  end it. Emby and Jellyfin streams are ended (`endStream`).
-- `msStoreWrite` replaces the whole state. Two threads writing at once can lose one change; keep writes
-  few, and write only the fields that changed, from a fresh read.
-- A title picked in the guide's search (`onUnifiedSearchVodSelection`) is lost when a server is signed in:
-  `openVodLibrary` opens For You instead of the title.
-- `msPlexCopy` takes the same name for a match when one side has no year, even if both have TMDB ids and
-  they differ.
-- Hidden titles have no bound in the registry (`msHiddenToggle`).
-- For You with a server signed in but not answering, and nothing shown before, says "Nothing to show
-  yet. Connect Plex or a request server in AerioTV Settings."
+- The title page has no text for a server that is off, and a movie that is only there is offered from
+  the start. Opening the page again asks again.
+- `msStoreWrite` replaces the whole state. Two threads writing at the same moment can lose one change; keep
+  writes few, and write only the fields that changed, from a fresh read.

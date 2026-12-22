@@ -59,13 +59,16 @@ sub showCard()
     end for
     if artTile then m.top.findNode("artName").text = card.title
     if m.poster.uri <> picture
-        ' Playlist artwork lives on the playlist server and needs its key.
-        if content.headers <> invalid and content.headers.count() > 0 and instr(1, card.poster, "/api/vod/") > 0
+        ' Playlist artwork lives on the playlist server and takes the playlist's headers. A card is
+        ' reused as rows scroll, so any other picture starts from a plain agent again.
+        signed = content.headers <> invalid and content.headers.count() > 0 and msPlaylistArt(picture, msText(content.playlistBase))
+        if signed or m.signed = true
             agent = CreateObject("roHttpAgent")
             agent.setCertificatesFile("common:/certs/ca-bundle.crt")
-            agent.setHeaders(content.headers)
+            if signed then agent.setHeaders(content.headers)
             m.poster.setHttpAgent(agent)
         end if
+        m.signed = signed
         m.poster.uri = picture
     end if
     shown = card.badge <> ""

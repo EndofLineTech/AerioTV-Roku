@@ -34,6 +34,24 @@ function msPendingAdd(list as dynamic, report as object) as object
     return out
 end function
 
+' What is still held after some of it was sent: the list as it is now, without the entries of before
+' that are not kept. One added or replaced while the sending went on stays.
+function msPendingSettle(current as dynamic, before as object, kept as object) as object
+    out = []
+    for each entry in msArray(current)
+        if msPendingHas(kept, entry) or not msPendingHas(before, entry) then out.push(entry)
+    end for
+    return out
+end function
+
+function msPendingHas(list as object, entry as object) as boolean
+    for each other in list
+        same = msText(other.server) = msText(entry.server) and msText(other.key) = msText(entry.key)
+        if same and msTime(other.at) = msTime(entry.at) and msNumber(other.position) = msNumber(entry.position) and msText(other.watched) = msText(entry.watched) and msTrue(other.on) = msTrue(entry.on) then return true
+    end for
+    return false
+end function
+
 ' Plex saw the title after the report was made, or the report is over thirty days old.
 ' The report time is read as a long number, so a time in milliseconds or past 32 bits cannot wrap.
 function msPendingStale(report as object, seenSec as integer, nowSec as integer) as boolean

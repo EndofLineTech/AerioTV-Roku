@@ -130,6 +130,8 @@ function tellCopies(copies as object, states as object, position as integer) as 
         lists.push(reportSteps(copies[i], states[i], position))
     end for
     oks = sendGroups(copies, lists)
+    ' Read now: sending may have been slow, and another report may have been held meanwhile.
+    m.store.pendingReports = msStoreRead().pendingReports
     held = msArray(m.store.pendingReports)
     changed = false
     reached = false

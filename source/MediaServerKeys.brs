@@ -203,3 +203,12 @@ sub msTakeSilentKeys(card as object, old as object, quiet as object)
         end if
     end for
 end sub
+
+' Whether a picture is the playlist server's own artwork, which takes the playlist's request headers.
+function msPlaylistArt(url as string, base as string) as boolean
+    root = lcase(base.trim())
+    while right(root, 1) = "/"
+        root = left(root, len(root) - 1)
+    end while
+    return root <> "" and left(lcase(url), len(root) + 9) = root + "/api/vod/"
+end function

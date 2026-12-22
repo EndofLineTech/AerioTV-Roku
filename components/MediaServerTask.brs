@@ -52,6 +52,7 @@ sub runMediaRequest()
     if op = "plexWatch" then result = opPlexWatch(request)
     if op = "plexMark" then result = opPlexMark(request)
     if op = "timeline" then result = opTimeline(request)
+    if op = "endTranscode" then result = opEndTranscode(request)
     if op = "playlistPlayed" then result = opPlaylistPlayed(request)
     if op = "playlistCopy" then result = opPlaylistCopy(request)
     if op = "playlistPlexState" then result = opPlaylistPlexState(request)
@@ -158,7 +159,7 @@ function playlistCards(kind as string, query as string, pageSize = 20 as integer
     ' One provider's copies only, as the provider pills ask.
     if CreateObject("roRegex", "^[0-9]+$", "").isMatch(provider) then account = "&m3u_account=" + provider
     cards = dispatcharrCards(kind, "page_size=" + pageSize.toStr() + "&page=" + page.toStr() + "&search=" + msEncode(left(query, 120)) + account)
-    if cards.count() = 0 and msText(m.failure) <> "" and not m.top.cancelRequested then print "AerioTV media: playlist search '"; query; "' failed: "; m.failure
+    if cards.count() = 0 and msText(m.failure) <> "" and not m.top.cancelRequested then print "AerioTV media: playlist search failed: "; m.failure
     return cards
 end function
 
@@ -1459,11 +1460,16 @@ function opTitle(request as object) as object
             lists.nextUp = episodes
         else
             found = msPlexItems(body)
-            if found.count() > 0 then movie = found[0] else card.ratingKey = ""
+            if found.count() > 0 then movie = found[0]
+            ' Gone from Plex, rather than Plex being away.
+            if found.count() = 0 and not serverSilent("") then card.ratingKey = ""
         end if
         if related.count() = 0 and card.ratingKey <> "" then related = plexCards("/library/metadata/" + card.ratingKey + "/similar?count=20")
     end if
     result = {ok: true, card: card}
+    ' The signed-in servers that have the movie but did not answer, for the play buttons.
+    silent = {}
+    if msHasPlex(m.store) and card.ratingKey <> "" and movie = invalid and serverSilent("") then silent.plex = true
     said = ""
     if others.count() > 1
         for each kind in others
@@ -1481,9 +1487,11 @@ function opTitle(request as object) as object
         episodes = msEpisodesTogether(part.episodes, episodes)
         if part.movie <> invalid then minutes = part.movie.duration \ 60
         result[lcase(kind) + "Movie"] = part.movie
+        if part.movie = invalid and serverSilent(embyTag(kind)) then silent[lcase(kind)] = true
         result[lcase(kind) + "Next"] = part.nextUp
         lists[lcase(kind) + "Next"] = part.episodes
     end for
+    result.silent = silent
     if plexOverview <> "" and said <> "" then card.overview = said
     ' Episode stills, 16:9, for the strip.
     for each e in episodes
@@ -1586,6 +1594,13 @@ function opTimeline(request as object) as object
     return {ok: response.status >= 200 and response.status <= 299}
 end function
 
+' Ends the stream Plex was converting for the player.
+function opEndTranscode(request as object) as object
+    if not msHasPlex(m.store) or msText(request.session) = "" then return {ok: false}
+    response = msHttp("GET", m.store.serverUri + "/video/:/transcode/universal/stop?session=" + msEncode(request.session), plexHeaders(m.store.serverToken), "", 8000)
+    return {ok: response.status >= 200 and response.status <= 299}
+end function
+
 ' Playlist playback tells Plex what was watched, as Setup's "Update Plex from playlist playback"
 ' asks and Android TV does: "playing" every ten seconds and "stopped" at the end when the two copies
 ' are the same length, and watched once at 90 percent. The Plex copy is found once per playback and
@@ -1646,6 +1661,8 @@ end function
 ' what was held.
 function sendPlexReport(report as object) as boolean
     ok = deliverPlexReport(report, msText(report.state))
+    ' Read now: sending may have been slow, and another report may have been held meanwhile.
+    m.store.pendingReports = msStoreRead().pendingReports
     held = msArray(m.store.pendingReports)
     if not ok
         print "AerioTV media: watch state not sent to Plex; kept for later"
@@ -1700,7 +1717,8 @@ sub flushPlexReports()
     end for
     if keep.count() <> held.count()
         print "AerioTV media: sent "; held.count() - keep.count(); " held Plex reports"
-        m.store = msStoreWrite({pendingReports: keep})
+        ' What was held by another report while these were on their way stays.
+        m.store = msStoreWrite({pendingReports: msPendingSettle(msStoreRead().pendingReports, held, keep)})
     end if
 end sub
 

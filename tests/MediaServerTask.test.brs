@@ -539,6 +539,18 @@ sub heldReportTests()
     tCheck(deliverPlexReport({key: "5", watched: "no"}, ""), "an unwatched mark unscrobbles")
     tCheck(deliverPlexReport({key: "5", watched: "", position: 1, duration: 2}, ""), "a position with no state is sent as stopped")
     tCheck(instr(1, tRequests("/:/timeline")[tRequests("/:/timeline").count() - 1].url, "state=stopped") > 0, "stopped")
+    ' Another report is held while these are being sent: it is not lost.
+    older = {server: "srv-1", key: "999", watched: "yes", at: msNow()}
+    newer = {server: "srv-1", key: "102", watched: "yes", at: msNow()}
+    msStoreWrite({pendingReports: [older]})
+    m.store = msStoreRead()
+    msStoreWrite({pendingReports: [older, newer]})
+    flushPlexReports()
+    tEqual(msStoreRead().pendingReports, [newer], "only what was sent is let go")
+    resetTask(plexStore())
+    tRoute("GET", "/transcode/universal/stop?session=c-1", 200, {})
+    tEqual([opEndTranscode({session: "c-1"}).ok, tRequests("/universal/stop").count()], [true, 1], "a stream Plex converts is ended")
+    tEqual([opEndTranscode({session: ""}).ok, tRequests("/universal/stop").count()], [false, 1], "not without one")
     resetTask({clientId: "c"})
     msStoreWrite({pendingReports: [{server: "srv-1", key: "1", at: 1}]})
     m.store = msStoreRead()

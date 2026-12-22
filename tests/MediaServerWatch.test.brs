@@ -50,6 +50,16 @@ sub pendingTests()
     tEqual(many.count(), 50, "fifty reports at most")
     tEqual(many[0].key, "6", "the oldest go first")
     tEqual(many[49].key, "55", "the newest is last")
+    ' Two were sent on their way; meanwhile one was replaced and a third was held.
+    first = {server: "s", key: "1", position: 5, watched: "", at: 10}
+    second = {server: "s", key: "2", position: 5, watched: "", at: 10}
+    again = {server: "s", key: "1", position: 9, watched: "", at: 20}
+    third = {server: "s", key: "3", watched: "yes", at: 20}
+    tEqual(msPendingSettle([second, again, third], [first, second], []), [again, third], "what came meanwhile is kept")
+    tEqual(msPendingSettle([first, second], [first, second], [second]), [second], "and what was not taken")
+    tEqual(msPendingSettle(invalid, [first], []), [], "nothing held any more")
+    tCheck(msPendingHas([first], first) and not msPendingHas([first], again), "the same report, not only the same title")
+    tCheck(not msPendingHas([{server: "s", key: "1", on: true}], {server: "s", key: "1", on: false}), "a favorite and its removal are two changes")
 end sub
 
 ' Report times are seconds here, but a held report may come from a build that kept milliseconds;
