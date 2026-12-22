@@ -28,7 +28,7 @@ actual, then stops the suite: the first failure hides the rest.
 | What the Task sends and makes of the answer | `tRoute`, run the op, check the result and `tRequests`: `MediaServerTask`, `MediaServerTaskBrowse`, `MediaServerEmbyTask`, `MediaServerEmbyLibrary`, `MediaServerJellyfin`, `MediaServerReports`, `MediaServerPlaylistCopy` |
 | Store, profiles, sign-out | `MediaServerStore`, with the fake registry |
 | The scene's part, late answers, first-run step | `MediaServerNavigation`, `MediaServerSetupNavigation`, with the fake nodes and `tEvent` |
-| The hub | `MediaServerHubReads`, `MediaServerEmbyHub`, `MediaServerHubPlay`, `MediaHubSeason` |
+| The hub | `MediaServerHubReads`, `MediaServerEmbyHub`, `MediaServerHubPlay`, `MediaHubSeason`, `MediaHubServerTitle` |
 | Library scrolling, sorting, letters | The `MediaHubLetters` and `MediaHubLibrary` suites, with `tests/support/MediaHubScreen.brs` |
 | What must hold in every mix | `MediaServerMixes`, `MediaServerLibraryMixes`, with `tests/support/MediaServerHomes.brs` |
 | Matching and synced setup, as the other apps do it | The cases files, through `MediaServerSharedCases` |

@@ -77,6 +77,9 @@ Rules for every reading call and parser:
 - The hub starts work only through `runTask` in `components/MediaHub.brs`: one task per slot, a newer
   request replacing the older. It stamps the request with a token and `slotFor` drops an answer whose
   token is not the slot's current one. `stopTask` removes the observers, then sets `cancelRequested`.
+  The token is not enough when a screen is drawn from memory and starts no task: the older task is then
+  still the current one. Stop it, or compare its request (tab, search, list), as `showLibrary` does.
+- Rows from `partial` are not a finished read. A read stopped half way must be asked again (`m.homeAge`).
 - A task checks `m.top.cancelRequested` between requests and after waiting, and publishes nothing once
   it is set. `partial` carries rows before the final `result`.
 - Each task calls `msPinOwner` as it starts, so what it stores goes to the profile it began for.
@@ -174,6 +177,11 @@ is written per card, per row or per tick. Titles, episodes and posters never go 
   never pair. A name without a year, or one that two titles share, is left alone rather than guessed.
 - `msCleanTitle` drops playlist prefixes, accents and punctuation. `msPlaylistYear` reads a year from the
   name when the playlist gives none. `msPlexIndex` and `msPlexLink` do it for a whole list at once.
+- A short first word is usually part of the title ("Dune: Part Two", "CSI: Miami"). `msStripPrefix` holds
+  the few marks that count as a prefix, for matching and for search (`msSearchTitle`). A wrong pair plays
+  the wrong film and marks it watched; a missed one only costs a badge.
+- `components/MediaXtreamIndex.brs` keeps cleaned names on disk for a day. Raise its version in both
+  places when cleaning changes, or old names are compared with new ones.
 - `tests/fixtures/media-server/title-match-cases.json` is the same file in the Android and Apple apps. A
   rule change starts there.
 
@@ -313,6 +321,8 @@ Read in the code. Do not copy these patterns, and correct this list when one is 
   few, and write only the fields that changed, from a fresh read.
 - A title picked in the guide's search (`onUnifiedSearchVodSelection`) is lost when a server is signed in:
   `openVodLibrary` opens For You instead of the title.
+- `msPlexCopy` takes the same name for a match when one side has no year, even if both have TMDB ids and
+  they differ.
 - Hidden titles have no bound in the registry (`msHiddenToggle`).
 - For You with a server signed in but not answering, and nothing shown before, says "Nothing to show
   yet. Connect Plex or a request server in AerioTV Settings."

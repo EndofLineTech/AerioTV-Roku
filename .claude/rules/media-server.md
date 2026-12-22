@@ -26,7 +26,7 @@ change with the media-server-change skill, and any fault with the media-server-d
 - "No answer" is not "has none". A reading call gives `invalid` for no answer. Never clear a key, row,
   library or sign-in because a server was silent; check `serverSilent` first.
 - Nothing slow on the render thread: no requests, no large JSON, no loop over a library. That work goes in
-  `MediaServerTask`, and a task's answer is used only for the title, profile and session that asked.
+  `MediaServerTask`, and a task's answer is used only for the title, tab, search, profile and session that asked.
 - Every task that is replaced loses its observers and gets `cancelRequested`. Use `runTask` in the hub;
   elsewhere call `tagTaskForCurrentUser` and check the answer yourself.
 - Read every server, stored and synced value with `msText`, `msNumber`, `msTime`, `msArray`, `msMap` or

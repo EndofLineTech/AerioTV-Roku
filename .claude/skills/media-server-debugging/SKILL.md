@@ -1,6 +1,6 @@
 ---
 name: media-server-debugging
-description: Find the cause of a media server fault in the Roku app from what a person sees - missing or doubled titles, missing posters, wrong resume place or episode, watched marks that do not move, a sign-in lost or shown on the wrong profile, setup that does not arrive from another device, playback errors, a transcode that never ends, a wrong request button, slow or empty rows. Use before changing code for any Plex, Emby, Jellyfin or request server bug report.
+description: Find the cause of a media server fault in the Roku app from what a person sees - missing or doubled titles, a title paired with the wrong film, titles of another tab, missing posters, wrong resume place or episode, watched marks that do not move, a sign-in lost or shown on the wrong profile, setup that does not arrive from another device, playback errors, a transcode that never ends, a wrong request button, slow or empty rows. Use before changing code for any Plex, Emby, Jellyfin or request server bug report.
 ---
 # Debug a media server fault
 
@@ -17,6 +17,7 @@ smallest mix that fails (one server alone, the playlist alone) names the layer.
 |---|---|---|---|
 | Server titles missing | Library switched off in settings; server silent; list cut at its bound; title filtered or hidden | `msSectionsOn`, `msEmbyViewsOn`, `noteSilent`, `takeBatch`, `msWithoutHidden` | `MediaServerTaskBrowse`, `MediaServerEmbyLibrary` |
 | Same title twice | No TMDB id on one side; year missing or off; two keys for one card | `msMatch`, `msCleanTitle`, `msCardsTogether`, `mergeCards` | A case in `title-match-cases.json` |
+| Wrong film plays, or a badge on a title the server lacks | Two names cleaned to the same text (a short first word taken for a prefix); a name match despite different ids | `msStripPrefix`, `msCleanTitle`, `msMatch`, `msPlexCopy` | `MediaServerPrimitives`, a case in `title-match-cases.json` |
 | Playlist title lacks its server badge | Not looked up yet (120 a refresh); a miss is remembered 30 minutes; index not built | `markPlaylist`, `msMatchCacheLook`, `linkCopies`, `opXtreamIndex` | `MediaServerTaskBrowse` |
 | Posters missing | Stored address of an old server address or token; server off; playlist headers not sent | `msWatchEntry`, `msHiddenEntry`, `msPlexPoster`, `cardNode`, `showCard` | The card's `poster` in a test, never printed |
 | Play button gone, or Request offered for a title the server has | "No answer" taken for "has none" | `opTitle`, `embyTitleRest`, `serverSilent` | Leave the route out: the fake answers status 0 |
@@ -31,6 +32,7 @@ smallest mix that fails (one server alone, the playlist alone) names the layer.
 | Server still transcodes after the player closed | A stop not sent or sent before the start | `reportSteps`, `endStream`, `tellInOrder`; Plex: section 17 of the doc | `MediaServerReports` |
 | Request button wrong, or asks to sign in again | Session ended; request server set up for another kind; status of 4K read as HD | `seerr`, `seerrSessionGone`, `seerrServerType`, `msSeerrStatus`, `msRequestLabel` | `MediaServerTask` |
 | Rows slow, or the screen stalls | Reads one after another; a silent server asked again; work on the render thread | `askTogether`, `serverAway`, `runTask` | `tBatches` and `tRequests` of the fake network |
+| Another tab's titles or search results in Library, or For You left half filled | An older task still current because the screen was drawn from memory; partial rows counted as read | `showLibrary`, `onList`, `stopTask`, `askForHome` | `MediaServerHubReads` |
 | Rows empty | Child profile; no server; answer dropped as stale | `mediaHubAllowed`, `slotFor`, `msKeepSilentRows` | `MediaServerHubReads` |
 
 ## 3. Logs
