@@ -55,6 +55,49 @@ function mediaSessionMatches(session as dynamic, account as string, identity as 
     return session.account = account and session.identity = identity and session.state <> "stopped"
 end function
 
+' A movie or episode frozen on a part the server will not send, while other
+' parts load. Roku does not report bytes arriving, so a buffering percentage
+' that has not moved for 15 seconds stands in for silence; a slow connection
+' keeps moving it. Returns the second to jump to, or invalid to keep waiting.
+' waited is seconds since playback last ran.
+function mediaSkipTarget(session as object, percent as dynamic, waited as integer, position as dynamic, duration as dynamic) as dynamic
+    if session.mode <> "vod" or not mediaNumber(session.position) then return invalid
+    ' No percentage means stuck and slow look the same, so leave it alone.
+    if not mediaNumber(percent) then return invalid
+    if session.skip = invalid then session.skip = {percent: percent, since: waited, count: 0}
+    watch = session.skip
+    if watch.percent <> percent
+        watch.percent = percent
+        watch.since = waited
+        return invalid
+    end if
+    steps = [10, 30]
+    if waited - watch.since < 15 or watch.count >= steps.count() then return invalid
+    if not mediaNumber(position) or not mediaNumber(duration) then return invalid
+    target = position + steps[watch.count]
+    ' Never into the last minute: that would count the title as watched.
+    if position <= 0 or target > duration - 60 then return invalid
+    watch.count++
+    watch.since = waited
+    return target
+end function
+
+' True once, when playback runs again after a jump.
+function mediaSkipSettled(session as object) as boolean
+    skipped = false
+    if session.skip <> invalid then skipped = session.skip.count > 0
+    session.skip = invalid
+    return skipped
+end function
+
+' A jump needs time to load before the title is called failed.
+function mediaBufferLimit(session as object) as integer
+    if session.skip <> invalid
+        if session.skip.count > 0 then return 75
+    end if
+    return 45
+end function
+
 sub mediaEnd(session as object)
     session.state = "stopped"
     session.position = invalid

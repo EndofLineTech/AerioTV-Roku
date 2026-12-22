@@ -43,5 +43,39 @@ sub main()
     mediaLiveClock(early, "paused", 3.9, {epoch: 0}, 1, 1000, false)
     settled = mediaLiveClock(early, "paused", 3.9, {epoch: 0}, 1, 1010, false)
     if settled.epoch <> 1000 or settled.delay <> 10 then stop
+    checkSkip()
     print "ALL TESTS PASSED"
+end sub
+
+sub checkSkip()
+    film = mediaSession("a", "film", "vod", "movie", 1000)
+    if mediaSkipTarget(film, 0, 60, 600, 3600) <> invalid then stop ' never started: nothing to skip
+    mediaObserve(film, "playing", 600, 3600, invalid)
+    if mediaBufferLimit(film) <> 45 or mediaSkipSettled(film) then stop
+    if mediaSkipTarget(film, 20, 5, 600, 3600) <> invalid then stop
+    if mediaSkipTarget(film, 20, 15, 600, 3600) <> invalid then stop
+    if mediaSkipTarget(film, 20, 20, 600, 3600) <> 610 then stop
+    if mediaBufferLimit(film) <> 75 then stop
+    if mediaSkipTarget(film, 20, 30, 610, 3600) <> invalid then stop
+    if mediaSkipTarget(film, 20, 35, 610, 3600) <> 640 then stop
+    if mediaSkipTarget(film, 20, 60, 640, 3600) <> invalid then stop ' two jumps at most
+    if not mediaSkipSettled(film) or mediaSkipSettled(film) then stop
+    if mediaBufferLimit(film) <> 45 then stop
+    for waited = 5 to 60 step 5 ' slow, but the percentage keeps moving
+        if mediaSkipTarget(film, waited, waited, 600, 3600) <> invalid then stop
+    end for
+    if mediaSkipSettled(film) then stop
+    for waited = 5 to 60 step 5
+        if mediaSkipTarget(film, invalid, waited, 600, 3600) <> invalid then stop
+        if mediaSkipTarget(film, 20, waited, 3535, 3600) <> invalid then stop ' last minute
+    end for
+    mediaSkipSettled(film)
+    for waited = 5 to 60 step 5
+        if mediaSkipTarget(film, 20, waited, 600, 0) <> invalid then stop ' unknown length
+    end for
+    recording = mediaSession("a", "recording", "recording", "show", 1000)
+    mediaObserve(recording, "playing", 600, 3600, invalid)
+    for waited = 5 to 60 step 5
+        if mediaSkipTarget(recording, 20, waited, 600, 3600) <> invalid then stop
+    end for
 end sub
