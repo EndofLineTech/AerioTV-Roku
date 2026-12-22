@@ -42,8 +42,6 @@ function settingsSearchIndex() as object
     i.push({title: "Logo Size", page: "live", key: "channelLogoSize", keywords: "icons"})
     i.push({title: "Rounded Guide Logos", page: "live", key: "roundedGuideLogos", keywords: "corners"})
     i.push({title: "Rounded Program Cells", page: "live", key: "roundedProgramCells", keywords: "corners"})
-    i.push({title: "Guide style", page: "live", key: "guideStyle", keywords: "classic broadcast look"})
-    i.push({title: "Guide colors", page: "live", key: "guideColors", keywords: "theme studio"})
 
     ' Player.
     i.push({title: "Rewind & archive: Skip Back", page: "player", key: "archiveSkipBackSeconds", keywords: "catch-up seek jump"})
