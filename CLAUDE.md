@@ -24,3 +24,5 @@ the mandatory push workflow). It is imported here so the two cannot drift:
 - Packaged or synthetic media proves on-device behavior only, not live provider
   integration. Report each acceptance criterion as passed, failed, blocked or
   not run, and keep a bead open until its own criteria are met.
+- Plex, Emby, Jellyfin or request server work: start with the `media-server-change` skill;
+  `docs/MEDIA-SERVERS.md` is the reference.
