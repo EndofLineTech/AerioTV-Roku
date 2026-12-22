@@ -89,6 +89,7 @@ sub openMedia()
     content.httpHeaders = mediaPlaybackHeaders(request.apiKey, textValue(m.global.httpUserAgent))
     m.pendingResume = 0
     m.resumeNoticeUntil = 0
+    m.skipNoticeUntil = invalid
     m.resumeTarget = 0
     m.resumeWatch = invalid
     if request.resume <> invalid then m.pendingResume = int(request.resume)
@@ -206,6 +207,12 @@ sub reportProgress()
             m.resumeNoticeUntil = 0
         end if
     end if
+    if m.session.mode = "vod" and m.skipNoticeUntil <> invalid
+        if uiNow() >= m.skipNoticeUntil
+            m.message.text = ""
+            m.skipNoticeUntil = invalid
+        end if
+    end if
     ' A buffering seek target is not a committed playhead. Persist only native
     ' playing/paused samples; an exit during buffering retains the last sample.
     if m.video.state = "playing" or m.video.state = "paused"
@@ -246,10 +253,11 @@ sub reportProgress()
         if m.session.mode = "recording" and m.top.request.growing = true and m.recordingPanel.visible
             m.recordingMessage.text = "Buffering recording... Back returns to DVR."
         end if
-        if m.elapsed.totalSeconds() >= 45
+        if m.session.mode = "vod" and m.pendingResume = 0 then skipUnloadablePart()
+        if m.elapsed.totalSeconds() >= mediaBufferLimit(m.session)
             m.mediaFailed = true
             m.video.control = "stop"
-            m.message.text = "Media did not start within 45 seconds. OK Retry    Back Return"
+            m.message.text = "Media did not start within " + mediaBufferLimit(m.session).toStr() + " seconds. OK Retry    Back Return"
             if m.session.mode = "catchup" then m.message.text = "Archive startup timed out. OK / Back returns to the guide; reopen the program for a new session."
             if m.top.request.restart = true or m.top.request.rewind = true then m.message.text = "Archive not yet available. Try again later." + chr(10) + "Up  Go Live    OK / Back  Return"
             m.video.visible = false
@@ -258,7 +266,20 @@ sub reportProgress()
         end if
     else if m.video.state = "playing" or m.video.state = "paused"
         m.elapsed.mark()
+        if m.video.state = "playing" and mediaSkipSettled(m.session)
+            m.message.text = "Skipped a part that wouldn't load"
+            m.skipNoticeUntil = uiNow() + 8
+        end if
     end if
+end sub
+
+sub skipUnloadablePart()
+    percent = invalid
+    if m.video.bufferingStatus <> invalid then percent = m.video.bufferingStatus.percentage
+    target = mediaSkipTarget(m.session, percent, m.elapsed.totalSeconds(), m.video.position, m.video.duration)
+    if target = invalid then return
+    print "[on-demand] frozen on a part that will not load; skipping to second="; int(target)
+    m.video.seek = target
 end sub
 
 sub hideRecordingOverlay()

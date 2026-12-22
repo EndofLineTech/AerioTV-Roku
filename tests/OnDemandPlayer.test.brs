@@ -1,6 +1,7 @@
 sub main()
     checkColdVodPlayer()
     checkColdVodFailureFocus()
+    checkSkipUnloadablePart()
     m.session = mediaSession("account", "session", "vod", "item", 1000)
     mediaObserve(m.session, "playing", 5, 100, invalid)
     m.top = {request: {apiKey: "private"}, setFocus: sub(value)
@@ -206,6 +207,44 @@ sub checkPlaybackSpeed()
     if playbackSpeedAllowed() then stop ' firmware without playbackSpeed hides the option
     if handleArchiveKey("down", true) then stop
     resetPlaybackSpeed() ' safe without the field
+end sub
+
+' A movie frozen on a part that will not load jumps ahead by itself and says so.
+sub checkSkipUnloadablePart()
+    m.session = mediaSession("account", "session", "vod", "item", 1000)
+    mediaObserve(m.session, "playing", 600, 3600, invalid)
+    m.top = {request: {apiKey: "private"}}
+    m.video = {state: "buffering", position: 600, duration: 3600, visible: true, bufferingStatus: {percentage: 20}}
+    m.elapsed = {waited: 5, totalSeconds: function() as integer
+        return m.waited
+    end function, mark: sub()
+        m.waited = 0
+    end sub}
+    m.message = {text: ""}
+    m.clock = {control: "start"}
+    m.finished = false
+    m.closing = false
+    m.mediaFailed = false
+    m.pendingResume = 0
+    reportProgress()
+    if m.video.seek <> invalid then stop
+    m.elapsed.waited = 20
+    reportProgress()
+    if m.video.seek <> 610 then stop
+    if m.session.position <> 600 then stop ' the jump is not saved until it plays
+    m.elapsed.waited = 50
+    m.video.bufferingStatus.percentage = 60
+    reportProgress()
+    if m.mediaFailed then stop
+    m.video.state = "playing"
+    m.video.position = 610
+    reportProgress()
+    if instr(1, m.message.text, "Skipped a part") = 0 or m.session.position <> 610 then stop
+    m.skipNoticeUntil = 1
+    reportProgress()
+    if m.message.text <> "" then stop
+    m.skipNoticeUntil = invalid
+    m.session = invalid
 end sub
 
 sub checkColdVodPlayer()
