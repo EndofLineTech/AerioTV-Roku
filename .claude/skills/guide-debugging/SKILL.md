@@ -49,7 +49,7 @@ arrives.
 | OK tunes at once after closing a menu | The release of the same press was used again | `m.pickerWakeKey`, `m.guideTuneOkUuid` | GuideInput |
 | Selection jumps after an update | Kept by position, not by `uuid` | `filterLineup`, `selectPlayingChannel` | GuideMenu |
 | The guide jumps to now | It follows the clock until the person moves in time | `m.followNow`, `guideResumeAnchor` | GuideSettingsModel |
-| Reminder shows as unavailable, and gives no alert | Its program id was not in the loaded window. XMLTV ids contain the start time, so a moved program does this; so does a server that gives a program a new id | `onWindowLoaded` | No suite yet: add one |
+| Reminder shows as unavailable, and gives no alert | Its program is gone and no showing of the same title starts within an hour; two are equally near; the nearest already has a reminder; or the next window is not loaded yet | `reconcileReminders`, `reminderMovedProgram` | ReminderModel |
 
 ## 4. Logs
 Printing goes to the developer console, which needs the owner's leave (`docs/NATIVE-DEVICE-WORKFLOW.md`). All
