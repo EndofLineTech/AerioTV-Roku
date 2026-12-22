@@ -377,38 +377,7 @@ sub onWindowLoaded(event as object)
         guideCachePut(m.cache, result.windowStart, result.index, fetched)
         m.forceGuideFetch = false
         print "[guide-cache] source="; result.source; " resident="; m.cache.order.count(); " ms-after-lineup="; m.metadataElapsed.totalMilliseconds()
-        changedReminder = false
-        for each reminder in m.reminders
-            matchedReminder = false
-            channel = channelByUuid(reminder.channelUuid)
-            if channel <> invalid
-                key = guideChannelKey(channel, result.index)
-                if result.index.doesExist(key)
-                    for each program in result.index[key]
-                        if reminder.id = channel.uuid + "|" + program.id
-                            matchedReminder = true
-                            if reminder.unavailable = true
-                                reminder.unavailable = false
-                                changedReminder = true
-                            end if
-                            if reminder.startsAt <> program.startsAt or reminder.endsAt <> program.endsAt or reminder.title <> program.title
-                                reminder.startsAt = program.startsAt
-                                reminder.endsAt = program.endsAt
-                                reminder.title = program.title
-                                changedReminder = true
-                            end if
-                        end if
-                    end for
-                end if
-            end if
-            if not matchedReminder and reminder.startsAt >= result.windowStart and reminder.startsAt < result.windowStart + 10800
-                if reminder.unavailable <> true
-                    reminder.unavailable = true
-                    changedReminder = true
-                end if
-            end if
-        end for
-        if changedReminder then savePreferences()
+        if reconcileReminders(m.reminders, m.channels, m.cache, result.windowStart) then savePreferences()
         m.failures.delete(result.windowStart.toStr())
         m.message = ""
     else
