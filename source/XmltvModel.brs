@@ -151,6 +151,12 @@ function xmltvProgramFragment(fragment as string, state as object) as dynamic
     header = left(fragment, headerEnd)
     channel = xmltvHeaderAttribute(header, "channel", 128)
     if channel = "" then return invalid
+    ' The playlist holds the id as text ("A&E.us"); the feed holds it encoded
+    ' ("A&amp;E.us"). Some playlists copy the encoded form, so accept that too.
+    decoded = xmltvDecodedText(channel)
+    if decoded <> invalid
+        if state.allowedKeys.doesExist(decoded) then channel = decoded
+    end if
     if not state.allowedKeys.doesExist(channel) then return invalid
     startText = xmltvHeaderAttribute(header, "start", 40)
     stopText = xmltvHeaderAttribute(header, "stop", 40)
@@ -202,42 +208,64 @@ function xmltvCachedEpoch(value as string, cache as object) as dynamic
     return parsed
 end function
 
+' Reads each entity once, from left to right. Text that comes out of an entity
+' is never read again: "&amp;lt;" is the text "&lt;", not "<".
 function xmltvDecodedText(value as string) as dynamic
     output = ""
     rest = value
     while true
-        marker = instr(1, rest, "&#")
+        marker = instr(1, rest, "&")
         if marker = 0 then exit while
         output += left(rest, marker - 1)
-        rest = mid(rest, marker + 2)
+        rest = mid(rest, marker + 1)
         finish = instr(1, rest, ";")
-        if finish < 2 or finish > 9 then return invalid
-        digits = left(rest, finish - 1)
-        codepoint = 0
-        if left(digits, 1) = "x" or left(digits, 1) = "X"
-            digits = ucase(mid(digits, 2))
-            if digits = "" then return invalid
-            for i = 1 to len(digits)
-                digit = instr(1, "0123456789ABCDEF", mid(digits, i, 1)) - 1
-                if digit < 0 then return invalid
-                codepoint = codepoint * 16 + digit
-            end for
+        if left(rest, 1) = "#"
+            if finish < 3 or finish > 10 then return invalid
+            character = xmltvNumericEntity(mid(rest, 2, finish - 2))
+            if character = invalid then return invalid
+            output += character
+            rest = mid(rest, finish + 1)
         else
-            if not CreateObject("roRegex", "^[0-9]{1,7}$", "").isMatch(digits) then return invalid
-            codepoint = val(digits)
+            name = ""
+            if finish > 1 then name = left(rest, finish - 1)
+            character = ""
+            if name = "amp" then character = "&"
+            if name = "lt" then character = "<"
+            if name = "gt" then character = ">"
+            if name = "quot" then character = chr(34)
+            if name = "apos" then character = "'"
+            if character <> ""
+                output += character
+                rest = mid(rest, finish + 1)
+            else
+                ' Unknown entities need the native XML validator, not literal UI text.
+                if name <> ""
+                    if CreateObject("roRegex", "^[A-Za-z][A-Za-z0-9]*$", "").isMatch(name) then return invalid
+                end if
+                output += "&"
+            end if
         end if
-        if codepoint < 32 or codepoint > 1114111 then return invalid
-        if codepoint >= 55296 and codepoint <= 57343 then return invalid
-        output += chr(codepoint)
-        rest = mid(rest, finish + 1)
     end while
-    output += rest
-    for each replacement in [{encoded: "&amp;", value: "&"}, {encoded: "&lt;", value: "<"}, {encoded: "&gt;", value: ">"}, {encoded: "&quot;", value: chr(34)}, {encoded: "&apos;", value: "'"}]
-        output = CreateObject("roRegex", replacement.encoded, "").replaceAll(output, replacement.value)
-    end for
-    ' Unknown entities need the native XML validator, not literal UI text.
-    if CreateObject("roRegex", "&[A-Za-z][A-Za-z0-9]*;", "").isMatch(output) then return invalid
-    return output
+    return output + rest
+end function
+
+function xmltvNumericEntity(digits as string) as dynamic
+    codepoint = 0
+    if left(digits, 1) = "x" or left(digits, 1) = "X"
+        digits = ucase(mid(digits, 2))
+        if digits = "" then return invalid
+        for i = 1 to len(digits)
+            digit = instr(1, "0123456789ABCDEF", mid(digits, i, 1)) - 1
+            if digit < 0 then return invalid
+            codepoint = codepoint * 16 + digit
+        end for
+    else
+        if not CreateObject("roRegex", "^[0-9]{1,7}$", "").isMatch(digits) then return invalid
+        codepoint = val(digits)
+    end if
+    if codepoint < 32 or codepoint > 1114111 then return invalid
+    if codepoint >= 55296 and codepoint <= 57343 then return invalid
+    return chr(codepoint)
 end function
 
 function xmltvFastTag(fragment as string, name as string) as dynamic

@@ -15,6 +15,14 @@ sub main()
     assertEqual(fast.is_new, true, "XMLTV new flag retained")
     assertEqual(fast.icon, "https://example.test/icon.jpg", "XMLTV icon URI retained only in volatile metadata")
     assertEqual(xmltvFastFields("<programme><title>Missing closing tag</programme>"), invalid, "malformed fragment needs native validation")
+    ' An entity is decoded once: what comes out of it is text, never another entity.
+    assertEqual(xmltvDecodedText("AT&amp;amp;T"), "AT&amp;T", "an escaped entity is decoded once")
+    assertEqual(xmltvDecodedText("Use &amp;lt;i&amp;gt; here"), "Use &lt;i&gt; here", "escaped markup does not become markup")
+    assertEqual(xmltvDecodedText("&#38;lt;i&#x26;gt;"), "&lt;i&gt;", "a numeric ampersand does not start an entity")
+    assertEqual(xmltvDecodedText("&amp;#65;"), "&#65;", "an escaped numeric entity stays text")
+    assertEqual(xmltvDecodedText("A & B &lt; C; D"), "A & B < C; D", "a lone ampersand before a later entity is kept")
+    assertEqual(xmltvDecodedText("Q&"), "Q&", "an ampersand at the end is kept")
+    assertEqual(xmltvDecodedText("&#65"), invalid, "an unfinished numeric entity needs the native validator")
     allowed = guideDictionary()
     allowed["station.alpha"] = true
     parser = function(fragment as string) as object
@@ -38,10 +46,33 @@ sub main()
     assertEqual(state.count, 1, "other account/channel not indexed")
     xmltvConsumeChunk(state, "<programme start=""20260922133000 -0500"" stop=""20260922140000 -0500"" channel=""station.alpha""><title>Old</title></programme>")
     assertEqual(state.count, 1, "outside requested window not indexed")
+    testEncodedChannelIds(start)
     bad = xmltvWindowState(start, start + 10800, allowed)
     xmltvConsumeChunk(bad, "<programme " + string(17000, "X"))
     assertEqual(bad.error <> "", true, "oversized record fails within bounded buffer")
     print "ALL TESTS PASSED"
+end sub
+
+sub testEncodedChannelIds(start as integer)
+    times = "start=""20260923133000 -0500"" stop=""20260923140000 -0500"" "
+    body = "><title>News</title></programme>"
+    allowed = guideDictionary()
+    allowed["A&E.us"] = true
+    allowed["raw&amp;id"] = true
+    state = xmltvWindowState(start, start + 10800, allowed)
+    program = xmltvProgramFragment("<programme " + times + "channel=""A&amp;E.us""" + body, state)
+    assertEqual(program <> invalid, true, "an encoded channel id matches the channel's own id")
+    assertEqual(program.key, "A&E.us", "the program is filed under the channel's own id")
+    assertEqual(program.id, "A&E.us-" + (start + 1800).toStr(), "the reminder identity uses the same id")
+    program = xmltvProgramFragment("<programme " + times + "channel=""A&#38;E.us""" + body, state)
+    assertEqual(program <> invalid, true, "a numeric entity in the channel id matches too")
+    program = xmltvProgramFragment("<programme " + times + "channel=""A&E.us""" + body, state)
+    assertEqual(program <> invalid, true, "an id with a plain ampersand still matches")
+    program = xmltvProgramFragment("<programme " + times + "channel=""raw&amp;id""" + body, state)
+    assertEqual(program <> invalid, true, "a playlist that writes the id encoded still matches")
+    assertEqual(program.key, "raw&amp;id", "and keeps the id that the playlist uses")
+    assertEqual(xmltvProgramFragment("<programme " + times + "channel=""B&amp;E.us""" + body, state), invalid, "another encoded channel is still skipped")
+    assertEqual(xmltvProgramFragment("<programme " + times + "channel=""A&bogus;E.us""" + body, state), invalid, "an unreadable id is skipped")
 end sub
 
 sub assertEqual(actual as dynamic, expected as dynamic, label as string)
