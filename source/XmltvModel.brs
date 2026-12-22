@@ -203,6 +203,9 @@ function xmltvCachedEpoch(value as string, cache as object) as dynamic
 end function
 
 function xmltvDecodedText(value as string) as dynamic
+    ' No ampersand means no numeric or named entity: everything below would return value unchanged,
+    ' after building six regexes. Most titles and descriptions have none.
+    if instr(1, value, "&") = 0 then return value
     output = ""
     rest = value
     while true
