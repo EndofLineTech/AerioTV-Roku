@@ -42,6 +42,7 @@ const mediaSuites = {
   MediaHubLetterJellyfin: mediaHub,
   MediaHubLetterRules: mediaHub,
   MediaHubSeason: ['components/MediaHubTitle.brs'],
+  MediaHubServerTitle: [{ file: 'components/MediaHubTitle.brs', without: ['play'] }],
 };
 
 // A component file without the named subs and functions, for a suite that has its own.
