@@ -9,6 +9,7 @@
     "build": "bsc --project bsconfig.json",
     "test": "node scripts/test.mjs",
     "test:media": "node scripts/test.mjs --media && node scripts/media-server-coverage.mjs && npm run lint:media",
+    "test:performance": "node scripts/test.mjs --performance",
     "lint:media": "node scripts/lint-media-server.mjs && npm run check:guidance",
     "check:guidance": "node scripts/check-agent-guidance.mjs",
     "test:package": "node --test scripts/verify-package.test.mjs scripts/prepare-signed-package.test.mjs",
