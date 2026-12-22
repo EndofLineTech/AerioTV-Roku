@@ -53,6 +53,7 @@ sub runMediaRequest()
     if op = "plexMark" then result = opPlexMark(request)
     if op = "timeline" then result = opTimeline(request)
     if op = "playlistPlayed" then result = opPlaylistPlayed(request)
+    if op = "playlistCopy" then result = opPlaylistCopy(request)
     if op = "playlistPlexState" then result = opPlaylistPlexState(request)
     if op = "browseArt" then result = opBrowseArt(request)
     result.op = op
@@ -413,12 +414,8 @@ function opHome(request as object) as object
         onDeck = msGoingTogether(embyGoing(plexType, others[i]), onDeck)
     end for
     ' Plex's partly watched titles and the playlist's, one from each in turn.
-    playlistGoing = []
-    for each card in playlistProgressCards(request)
-        ' A title partly watched on both is shown once, as Plex's.
-        if msMatch(onDeck, card) = invalid then playlistGoing.push(card)
-    end for
-    continuing = msInterleave(onDeck, playlistGoing, 12, {})
+    going = goingOnce(onDeck, playlistProgressCards(request))
+    continuing = msInterleave(going.server, going.playlist, 12, {})
     arrived = ""
     if requestsOn() then arrived = opReady().message
     ready = []
@@ -593,6 +590,7 @@ function playlistProgressCards(request as object) as object
         found = []
         if type(data) = "roAssociativeArray" then found = playlistCardsFrom(request.kind, {results: [data]})
         if found.count() > 0
+            if card.title = "" then card.title = found[0].title
             card.poster = found[0].poster
             card.year = found[0].year
             card.tmdbId = found[0].tmdbId
@@ -1451,12 +1449,14 @@ function opTitle(request as object) as object
     end if
     movie = invalid
     nextUp = invalid
+    lists = {}
     if card.ratingKey <> "" and msHasPlex(m.store)
         body = plexGet("/library/metadata/" + card.ratingKey + "?includeGuids=1")
         plexDetails = msPlexDetails(msArray(msMap(msMap(body).MediaContainer).Metadata)[0], serverRef())
         if card.kind = "series"
             episodes = msPlexItems(plexGet("/library/metadata/" + card.ratingKey + "/allLeaves"))
             nextUp = msNextEpisode(episodes)
+            lists.nextUp = episodes
         else
             found = msPlexItems(body)
             if found.count() > 0 then movie = found[0] else card.ratingKey = ""
@@ -1482,6 +1482,7 @@ function opTitle(request as object) as object
         if part.movie <> invalid then minutes = part.movie.duration \ 60
         result[lcase(kind) + "Movie"] = part.movie
         result[lcase(kind) + "Next"] = part.nextUp
+        lists[lcase(kind) + "Next"] = part.episodes
     end for
     if plexOverview <> "" and said <> "" then card.overview = said
     ' Episode stills, 16:9, for the strip.
@@ -1506,6 +1507,7 @@ function opTitle(request as object) as object
     card.badge = msBadge(card)
     if details.minutes = 0 then details.minutes = minutes
     result.append({seasons: seasons, episodes: episodes, nextUp: nextUp, movie: movie, details: msMergeDetails(details, plexDetails), related: related})
+    placeButtons(result, lists, request.places)
     return result
 end function
 

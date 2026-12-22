@@ -498,14 +498,10 @@ sub onCardOption(item as object)
         if hiddenTitles().count() = 0 and hiddenShown() then m.hiddenView[m.kind] = false
         if m.sub = "foryou" then drawRows() else drawGrid(currentGridSource())
     else if item.id = "removeContinue"
+        clearPlaylistPlace(msText(card.vodKey))
         runTask("mark", msMarkRequest("removeContinue", msCardKeys(card), msText(card.embyKey), msText(card.jellyfinKey)))
     else if item.id = "clearProgress"
-        ' A playlist title's place is this Roku's own: the scene clears it, and the shelf drops it now.
-        if m.clearedProgress = invalid then m.clearedProgress = {}
-        m.clearedProgress[card.vodKey] = true
-        for each entry in msArray(m.top.config.progress)
-            if msText(entry.key) = card.vodKey then m.top.progressCleared = entry
-        end for
+        clearPlaylistPlace(card.vodKey)
         m.homeRows = {}
         askForHome()
     else if item.id = "playPlex" or item.id = "restartPlex"

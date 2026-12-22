@@ -329,6 +329,10 @@ function msPlaylistProgressCards(progress as dynamic, kind as string) as object
             card.progress = msNumber(entry.position) / msNumber(entry.duration)
             ' The saved title behind the card, so Remove from Continue Watching can clear it.
             card.vodKey = msText(entry.key)
+            if msNumber(entry.seenAt) > 0
+                card.playAt = {season: msNumber(entry.season), episode: msNumber(entry.episode), position: msNumber(entry.position), duration: msNumber(entry.duration), seenAt: msNumber(entry.seenAt), past: msTrue(entry.past)}
+                if card.kind = "series" and card.playAt.episode > 0 then card.subtitle = "S" + card.playAt.season.toStr() + " E" + card.playAt.episode.toStr()
+            end if
             card.badge = "In Playlist"
             out.push(card)
         end if

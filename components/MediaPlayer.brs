@@ -40,6 +40,8 @@ sub onItem(event as object)
     m.lastPosition = m.top.request.start
     m.forceTranscode = not result.item.direct
     m.playing = true
+    m.shown = false
+    m.play = m.top.request.play
     start(m.top.request.start)
     m.clock.control = "start"
 end sub
@@ -109,6 +111,8 @@ end sub
 
 sub tellServers(state as string)
     if not m.playing then return
+    ' The playlist's copy moves along (MediaServerHubPlay), once there was something to see.
+    if m.shown then m.top.progress = {play: m.play, item: m.source.item, state: state, position: m.lastPosition, duration: m.source.item.duration}
     if m.book <> invalid
         tellInOrder(m.source.session, state, m.lastPosition, {op: "playReport", transcoding: m.transcoding and msIsTaggedKey(m.source.item.ratingKey)}, m.book)
         return
@@ -123,7 +127,10 @@ sub onTick()
     if not m.playing then return
     state = m.video.state
     position = int(m.video.position)
-    if state = "playing" and position > 0 then m.lastPosition = position
+    if state = "playing" and position > 0
+        m.lastPosition = position
+        m.shown = true
+    end if
     ' A seek is not a slow connection.
     if m.previous <> invalid and abs(position - m.previous) > 3 then msStallReset(m.watch, m.elapsed)
     m.previous = position

@@ -261,11 +261,11 @@ function otherCopies(item as dynamic) as object
     plexType = "movie"
     if item.plexType = "episode"
         if msText(item.showKey) = "" or msNumber(item.episode) <= 0 then return []
-        if playing <> "Plex" then title = embyItem(item.showKey) else title = msPlexItems(plexGet("/library/metadata/" + item.showKey + "?includeGuids=1"))[0]
+        title = serverTitle(item.showKey)
         plexType = "show"
     else if msText(item.tmdbId) = "" and playing = "Plex"
         ' The item was read for playing, without its ids.
-        title = msPlexItems(plexGet("/library/metadata/" + item.ratingKey + "?includeGuids=1"))[0]
+        title = serverTitle(item.ratingKey)
     end if
     if title = invalid or msText(title.tmdbId) = "" then return []
     ' With two others to look on, both are asked at once.

@@ -9,6 +9,7 @@
     <field id="notice" type="string" alwaysNotify="true" />
     <field id="watchlistRemoved" type="assocarray" alwaysNotify="true" />
     <field id="progressCleared" type="assocarray" alwaysNotify="true" />
+    <field id="serverPlayed" type="assocarray" alwaysNotify="true" />
   </interface>
   <script type="text/brightscript" uri="pkg:/source/TaskSupport.brs" />
   <script type="text/brightscript" uri="pkg:/source/DispatcharrModel.brs" />
@@ -32,6 +33,7 @@
   <script type="text/brightscript" uri="MediaHubCategories.brs" />
   <script type="text/brightscript" uri="MediaHubTitle.brs" />
   <script type="text/brightscript" uri="MediaServerEmbyHub.brs" />
+  <script type="text/brightscript" uri="MediaServerHubPlay.brs" />
   <script type="text/brightscript" uri="MediaServerNodes.brs" />
   <children>
     <Rectangle width="1920" height="1080" color="0x081525FF" />

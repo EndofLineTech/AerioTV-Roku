@@ -19,6 +19,7 @@ sub init()
     m.grid.observeField("itemFocused", "onGridFocused")
     m.actions.observeField("itemSelected", "onAction")
     m.player.observeField("closed", "onPlayerClosed")
+    m.player.observeField("progress", "onServerProgress")
     m.pinClock.observeField("fire", "onPinTick")
     m.newsClock = m.top.findNode("newsClock")
     m.newsClock.observeField("fire", "onNewsTick")
@@ -213,6 +214,8 @@ sub onTaskResult(event as object)
         onRequested(result)
     else if slot = "mark"
         onMarked(result)
+    else if slot = "copy"
+        onPlaylistCopy(result)
     else if slot = "pin"
         onPin(result)
     else if slot = "serverList"

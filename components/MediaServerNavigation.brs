@@ -34,6 +34,7 @@ function openMediaHub(kind as string, open as string) as boolean
         m.mediaHub.observeField("playlistRequested", "onMediaPlaylist")
         m.mediaHub.observeField("watchlistRemoved", "onMediaWatchlistRemoved")
         m.mediaHub.observeField("progressCleared", "onMediaProgressCleared")
+        m.mediaHub.observeField("serverPlayed", "onServerPlayed")
         m.mediaHub.observeField("notice", "onMediaNotice")
     end if
     connection = connectionStoreEntry(m.connectionStore, m.selectedConnectionId)
@@ -47,17 +48,53 @@ function openMediaHub(kind as string, open as string) as boolean
         password = m.xcPassword
     end if
     saved = []
-    progress = []
     for each entry in vodState(m.accountPreferences.vod)
         if entry.watchlist and not entry.hidden and (entry.kind = "movie" or entry.kind = "series") then saved.push(entry)
-        ' The playlist's titles in progress, for For You's Continue Watching and Resume buttons.
-        if not entry.hidden and (entry.kind = "movie" or entry.kind = "episode") and vodResumePosition(entry, entry.duration) > 0 then progress.push({kind: entry.kind, id: entry.id, title: entry.title, seriesId: entry.seriesId, seriesTitle: entry.seriesTitle, position: entry.position, duration: entry.duration, touch: entry.touch})
     end for
-    progress.sortBy("touch", "r")
-    m.mediaHub.config = {kind: kind, open: open, xtream: xtream, baseUrl: m.baseUrl, apiKey: key, username: username, password: password, scope: m.accountIdentity, role: currentUserSettingsRole(), saved: saved, progress: progress, tmdbKey: textValue(m.registry.read("tmdbApiKey")), permissions: {movies: m.capabilities.movies = "allowed", series: m.capabilities.series = "allowed"}}
+    watched = playlistWatched()
+    m.mediaHub.config = {kind: kind, open: open, xtream: xtream, baseUrl: m.baseUrl, apiKey: key, username: username, password: password, scope: m.accountIdentity, role: currentUserSettingsRole(), saved: saved, progress: watched.progress, places: watched.places, shares: watched.shares, session: currentUserSessionId(), tmdbKey: textValue(m.registry.read("tmdbApiKey")), permissions: {movies: m.capabilities.movies = "allowed", series: m.capabilities.series = "allowed"}}
     m.mediaHub.active = true
     m.mediaHub.setFocus(true)
     return true
+end function
+
+' What the hub knows of this Roku's playlist plays: {progress, places, shares}. progress is the titles
+' part way, for For You's Continue Watching and Resume buttons; places is every title watched, with
+' when, unless Setup keeps the playlist and the servers apart.
+function playlistWatched() as object
+    rows = vodState(m.accountPreferences.vod)
+    store = msStoreRead()
+    shares = msHasServer(store) and store.playlistWatch <> false
+    seen = {}
+    if shares then seen = msMap(store.playlistSeen)
+    ' The episode of each show played last: an older one part way is past once that was finished.
+    last = {}
+    for each entry in rows
+        if entry.kind = "episode" and msText(entry.seriesId) <> "" and (entry.watched = true or entry.position > 0)
+            if last[entry.seriesId] = invalid
+                last[entry.seriesId] = entry
+            else if entry.touch > last[entry.seriesId].touch
+                last[entry.seriesId] = entry
+            end if
+        end if
+    end for
+    progress = []
+    for each entry in rows
+        if not entry.hidden and (entry.kind = "movie" or entry.kind = "episode") and vodResumePosition(entry, entry.duration) > 0
+            row = {key: entry.key, uuid: entry.uuid, kind: entry.kind, id: entry.id, title: entry.title, seriesId: entry.seriesId, seriesTitle: entry.seriesTitle, position: entry.position, duration: entry.duration, touch: entry.touch}
+            if shares
+                row.season = msNumber(entry.season)
+                row.episode = msNumber(entry.episode)
+                row.seenAt = msNumber(seen[msText(entry.key)])
+                if entry.kind = "episode" and last[msText(entry.seriesId)] <> invalid then row.past = last[entry.seriesId].watched = true
+            end if
+            progress.push(row)
+        end if
+    end for
+    progress.sortBy("touch", "r")
+    places = []
+    if shares then places = msPlaylistPlaces(rows, seen)
+    return {progress: progress, places: places, shares: shares}
 end function
 
 sub closeMediaHub()
@@ -101,6 +138,45 @@ end function
 ' Remove from Continue Watching on a playlist title: its resume point goes.
 sub onMediaProgressCleared(event as object)
     saveVodChange(event.getData(), {position: 0})
+end sub
+
+' A media server's title plays in the hub: the playlist's copy of it moves along, never a row under the
+' server's id. Nothing for a profile that is no longer the one watching.
+sub onServerPlayed(event as object)
+    played = event.getData()
+    if type(played) <> "roAssociativeArray" or type(played.item) <> "roAssociativeArray" then return
+    if played.scope <> m.accountIdentity or msText(played.session) <> currentUserSessionId() then return
+    store = msStoreRead()
+    if not msHasServer(store) or store.playlistWatch = false then return
+    position = msNumber(played.position)
+    duration = msNumber(played.duration)
+    if position <= 0 or duration <= 0 then return
+    ' Saved as often as the playlist's own playback is.
+    if played.state = "playing" and m.serverPlay <> invalid
+        if m.serverPlay.key = played.item.key and m.serverPlay.state = "playing" and m.serverPlay.at > uiNow() - 15 then return
+    end if
+    m.serverPlay = {key: played.item.key, state: played.state, at: uiNow()}
+    rows = vodState(m.accountPreferences.vod)
+    item = {}
+    item.append(played.item)
+    ' It was read with this account just now, so what the last title saved was allowed by holds for it.
+    newest = 0
+    for each entry in rows
+        if entry.touch > newest and msText(entry.authorization) <> ""
+            newest = entry.touch
+            item.authorization = entry.authorization
+        end if
+    end for
+    saveVodChange(item, msPlayedPatch(vodStateEntry(m.accountPreferences.vod, item), position, duration))
+    if played.state <> "stopped" then return
+    m.serverPlay = invalid
+    msStoreWrite({playlistSeen: msSeenKeep(store.playlistSeen, item.key, CreateObject("roDateTime").asSeconds())})
+    ' The page the player returns to reads the new place.
+    if m.mediaHub = invalid then return
+    if m.mediaHub.active <> true then return
+    config = m.mediaHub.config
+    config.append(playlistWatched())
+    m.mediaHub.config = config
 end sub
 
 sub onMediaWatchlistRemoved(event as object)
@@ -177,6 +253,18 @@ sub playlistPlexProgress(item as object, progress as object, identity as string,
     play.lastSent = now
     sendPlaylistReport(item, "playing", position, duration)
 end sub
+
+' Whether the playlist title playing is on a media server too, as far as is known yet. Such a title is
+' watched at 90 percent on both sides.
+function playlistOnServer(identity as string) as boolean
+    play = m.plexPlay
+    if play = invalid then return false
+    if play.identity <> identity or play.off = true then return false
+    target = play.target
+    if play.book <> invalid then target = play.book.target
+    if type(target) <> "roAssociativeArray" then return false
+    return target.none <> true
+end function
 
 sub sendPlaylistReport(item as object, state as string, position as integer, duration as integer)
     request = {op: "playlistPlayed", state: state, identity: m.plexPlay.identity, target: m.plexPlay.target, kind: item.kind, tmdbId: textValue(item.tmdbId), title: textValue(item.title), year: textValue(item.year).toInt(), seriesTmdbId: textValue(item.seriesTmdbId), seriesTitle: textValue(item.seriesTitle), season: textValue(item.season).toInt(), episode: textValue(item.episode).toInt(), position: position, duration: duration}

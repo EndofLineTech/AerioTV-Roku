@@ -56,7 +56,7 @@ sub openTitle(card as object, fromTitle = false as boolean)
     ' The task must not edit the card a list is still showing.
     copy = {}
     copy.append(card)
-    runTask("title", {op: "title", card: copy})
+    runTask("title", {op: "title", card: copy, places: playlistPlaces()})
 end sub
 
 sub onTitle(result as object)
@@ -215,6 +215,7 @@ sub onTitleMore(item as object)
         m.titleNote.text = "On TMDB: themoviedb.org/" + path + "/" + card.tmdbId
     else if item.id = "removeContinue"
         keys = msGoingKeys(m.title)
+        clearPlaylistTitle(card)
         if keys.count() > 0 then runTask("mark", msMarkRequest("removeContinue", keys, msText(card.embyKey), msText(card.jellyfinKey)))
     else if item.id = "dismiss"
         dismissReady(card)
@@ -282,6 +283,7 @@ sub drawSections()
         if opensAt <> invalid then m.seasonNow = opensAt.season
         entry = msEpisodeEntry(result.episodes)
         if entry >= 0 then m.seasonNow = result.episodes[entry].season
+        if result.opensAt <> invalid then m.seasonNow = result.opensAt.season
         if m.seasonNow < 0 and m.seasonChoices.count() > 0 then m.seasonNow = m.seasonChoices[0].number
     end if
     m.seasonCard = card.key
@@ -340,6 +342,8 @@ sub drawEpisodes()
         if e.season = m.seasonNow
             shown = {}
             shown.append(e)
+            ' Played from the playlist since: its place there is this one's too.
+            shown.viewOffset = msStartAt(msPlaceOf(playlistPlaces(), msText(m.title.card.playlistId), "series", e.season, e.episode), e.viewOffset, e.duration, msNumber(e.seenAt))
             shown.line = msEpisodeLine(e.duration \ 60, msText(e.airDate))
             if shown.still = invalid then shown.still = ""
             m.shownEpisodes.push(shown)
@@ -354,7 +358,7 @@ sub drawEpisodes()
         if opensAt <> invalid and msKeySet(msEpisodeKeys(m.shownEpisodes[i]))[opensAt.ratingKey] <> invalid then at = i
     end for
     entry = msEpisodeEntry(m.shownEpisodes)
-    if entry >= 0 then at = entry
+    if entry >= 0 and m.title.opensAt = invalid then at = entry
     m.episodeAt = at
     m.episodeRow.content = content
     m.episodeRow.visible = m.shownEpisodes.count() > 0
@@ -577,9 +581,12 @@ sub play(ratingKey as string, start as integer)
         end if
     end for
     if m.card <> invalid then dismissReady(m.card)
+    ' Each playback finds the playlist's copy of its title once.
+    m.copyFor = invalid
+    m.plays = msNumber(m.plays) + 1
     m.buttons.active = false
     m.player.visible = true
-    m.player.request = {ratingKey: ratingKey, start: start}
+    m.player.request = {ratingKey: ratingKey, start: start, play: m.plays}
     m.player.setFocus(true)
     m.player.callFunc("focusPlayer")
 end sub

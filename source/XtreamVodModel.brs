@@ -63,7 +63,7 @@ function xtreamVodItem(row as dynamic, kind as string, scope as string) as dynam
     if CreateObject("roRegex", "^[0-9]{4}", "").isMatch(year) then year = left(year, 4) else year = ""
     raw = {id: id, uuid: "xc-" + kind + "-" + id, name: name, plot: description, year: year, rating: textValue(row.rating), genre: textValue(row.genre), duration_secs: info.duration_secs, container_extension: row.container_extension, season_number: row.season, episode_number: row.episode_num}
     if kind = "episode"
-        raw.series = {id: textValue(row.seriesId)}
+        raw.series = {id: textValue(row.seriesId), name: textValue(row.seriesTitle)}
         raw.season_number = row.season
     end if
     item = vodNormalize(raw, kind)
@@ -122,6 +122,9 @@ function xtreamVodEpisodes(payload as dynamic, seriesId as string, page as integ
         if not CreateObject("roRegex", "^(0|[1-9][0-9]{0,2})$", "").isMatch(seasonKey) then return result
         if seasonKey.toInt() > 100 then return result
     end for
+    ' The show's name is how a media server's copy of an episode is found.
+    show = payload.info
+    if type(show) <> "roAssociativeArray" then show = {}
     ' Numeric season order is stable regardless of associative-array key order.
     for season = 0 to 100
         list = payload.episodes[season.toStr()]
@@ -129,7 +132,7 @@ function xtreamVodEpisodes(payload as dynamic, seriesId as string, page as integ
             if type(list) <> "roArray" then return result
             for each raw in list
                 if type(raw) <> "roAssociativeArray" then return result
-                row = {id: raw.id, title: raw.title, info: raw.info, container_extension: raw.container_extension, episode_num: raw.episode_num, season: season.toStr(), seriesId: seriesId}
+                row = {id: raw.id, title: raw.title, info: raw.info, container_extension: raw.container_extension, episode_num: raw.episode_num, season: season.toStr(), seriesId: seriesId, seriesTitle: textValue(show.name)}
                 item = xtreamVodItem(row, "episode", scope)
                 if item = invalid then return result
                 result.total++

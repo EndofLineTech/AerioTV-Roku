@@ -12,6 +12,7 @@ sub main()
     reportedTests()
     severalReportedTests()
     detailOpenedTests()
+    serverPlayedTests()
     tDone("MediaServerNavigation")
 end sub
 
@@ -182,7 +183,7 @@ sub openHubTests()
     tCheck(not m.guide.visible and not m.guide.active and not m.screen.visible, "the guide is put away")
     hub = m.top.found.mediaHub
     tCheck(hub.active and hub.focused, "the hub is active and focused")
-    tEqual(hub.observers, {exitRequested: "onMediaHubExit", playlistRequested: "onMediaPlaylist", watchlistRemoved: "onMediaWatchlistRemoved", progressCleared: "onMediaProgressCleared", notice: "onMediaNotice"}, "the hub's events are heard")
+    tEqual(hub.observers, {exitRequested: "onMediaHubExit", playlistRequested: "onMediaPlaylist", watchlistRemoved: "onMediaWatchlistRemoved", progressCleared: "onMediaProgressCleared", serverPlayed: "onServerPlayed", notice: "onMediaNotice"}, "the hub's events are heard")
     config = hub.config
     tEqual(config.apiKey, "fake-playlist-key", "the playlist key")
     tCheck(not config.xtream, "a Dispatcharr playlist")
@@ -390,6 +391,60 @@ sub severalReportedTests()
     tellInOrder("abc", "playing", 10, {op: "playReport"}, book)
     onTold(tEvent(m.msTelling.task, {ok: true, copy: {key: "emby-8d3c:101", started: true}, others: [], marked: false}))
     tCheck(book.copy.started and book.others.count() = 0, "the book is brought up to date")
+end sub
+
+function playedEvent(state as string, position as integer, more = {} as object) as object
+    data = {scope: "alice", session: "", item: {id: "7", uuid: "b", key: "episode:b", kind: "episode", title: "Pilot", seriesId: "601", season: "2", episode: "1"}, state: state, position: position, duration: 2700}
+    data.append(more)
+    return tEvent(invalid, data)
+end function
+
+' A server's title plays in the hub: the playlist's copy of it is saved, by this profile only.
+sub serverPlayedTests()
+    resetScene()
+    signedIn()
+    m.serverPlay = invalid
+    m.tVodEntry = {key: "episode:b", position: 0, duration: 0, watched: false}
+    m.tVod = [{kind: "movie", id: "1", key: "movie:a", authorization: "old", touch: 1, watched: true, hidden: false, watchlist: false, position: 0, duration: 10}, {kind: "episode", id: "6", key: "episode:a", seriesId: "601", season: "1", episode: "9", authorization: "now", touch: 5, watched: false, watchlist: false, hidden: false, position: 100, duration: 2700}]
+    onServerPlayed(playedEvent("playing", 100))
+    tEqual([m.tSaved.count(), m.tSaved[0].item.key, m.tSaved[0].item.authorization], [1, "episode:b", "now"], "saved under the playlist's own title")
+    tEqual(m.tSaved[0].patch, {position: 100, duration: 2700, watched: false, fromServer: true}, "with its place")
+    m.tNow = 1010
+    onServerPlayed(playedEvent("playing", 110))
+    tEqual(m.tSaved.count(), 1, "not again within fifteen seconds")
+    onServerPlayed(playedEvent("paused", 112))
+    tEqual(m.tSaved.count(), 2, "at once when paused")
+    openMediaHub("series", "home")
+    onServerPlayed(playedEvent("stopped", 2500))
+    tEqual([m.tSaved[2].patch.watched, m.tSaved[2].patch.position], [true, 0], "watched at 90 percent")
+    tCheck(msNumber(msStoreRead().playlistSeen["episode:b"]) > 0, "and when is remembered")
+    tEqual([m.mediaHub.config.shares, m.mediaHub.config.places.count(), m.mediaHub.config.kind], [true, 2, "series"], "the page behind the player is given the new places")
+    count = m.tSaved.count()
+    onServerPlayed(playedEvent("stopped", 100, {scope: "bob"}))
+    onServerPlayed(playedEvent("stopped", 100, {session: "another"}))
+    onServerPlayed(playedEvent("stopped", 0))
+    onServerPlayed(playedEvent("stopped", 100, {item: invalid}))
+    msStoreWrite({playlistWatch: false})
+    onServerPlayed(playedEvent("stopped", 100))
+    tEqual(m.tSaved.count(), count, "not for another profile, an empty play, or with the setting off")
+    watched = playlistWatched()
+    tEqual([watched.shares, watched.places, watched.progress.count(), watched.progress[0].seenAt], [false, [], 1, invalid], "the setting off: only the playlist's own titles in progress")
+    ' An older episode part way, after a later one was finished.
+    msStoreWrite({playlistWatch: true, playlistSeen: {"episode:a": 50}})
+    m.tVod.push({kind: "episode", id: "7", key: "episode:b", seriesId: "601", season: "2", episode: "1", touch: 9, watched: true, watchlist: false, hidden: false, position: 0, duration: 2700})
+    row = playlistWatched().progress[0]
+    tEqual([row.key, row.season, row.episode, row.seenAt, row.past], ["episode:a", 1, 9, 50, true], "is past")
+    ' Titles on both sides.
+    m.plexPlay = invalid
+    tCheck(not playlistOnServer("x"), "nothing playing")
+    m.plexPlay = {identity: "x", target: {ratingKey: "102"}}
+    tCheck(playlistOnServer("x") and not playlistOnServer("y"), "a title a server has")
+    m.plexPlay.target = {none: true}
+    tCheck(not playlistOnServer("x"), "none has it")
+    m.plexPlay = {identity: "x", target: invalid, book: {target: {copies: [{key: "emby-8d3c:101"}]}}}
+    tCheck(playlistOnServer("x"), "found by the queue of several servers")
+    m.plexPlay.off = true
+    tCheck(not playlistOnServer("x"), "the setting off")
 end sub
 
 sub reportedTests()

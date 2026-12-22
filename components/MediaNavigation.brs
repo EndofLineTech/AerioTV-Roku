@@ -613,7 +613,9 @@ sub onMediaProgress(event as object)
         if not final and progress.state = m.lastVodState and m.lastVodWrite > uiNow() - 15 then return
         m.lastVodWrite = uiNow()
         m.lastVodState = progress.state
-        finished = progress.finished or progress.position >= progress.duration * 0.95
+        share = 0.95
+        if playlistOnServer(m.mediaIdentity) then share = 0.9
+        finished = progress.finished or progress.position >= progress.duration * share
         position = int(progress.position)
         if finished then position = 0
         played = not m.mediaHistoryRecorded and (progress.state = "playing" and progress.position > 0 or progress.finished)

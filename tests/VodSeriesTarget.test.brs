@@ -37,6 +37,12 @@ sub main()
     if vodSeriesTarget(episodes, state, "42", false).status <> "browse" then stop
     legacy = [{id: "1", uuid: "episode-1", kind: "episode", title: "Old", seriesId: "42", position: 60, duration: 1000}, {id: "2", uuid: "episode-2", kind: "episode", title: "Old", seriesId: "42", watched: true}]
     if vodSeriesTarget(episodes, legacy, "42", true).status <> "browse" then stop
+    ' Played on a media server whose copy has another length: that episode, from its start here.
+    state = vodStateUpdate([], episodes[1], {watched: true})
+    state = vodStateUpdate(state, episodes[0], {position: 0, duration: 1000, watched: false, fromServer: true})
+    assertTarget(vodSeriesTarget(episodes, state, "42", true), "play", "episode-3", "current on a server")
+    state = vodStateUpdate(state, episodes[1], {position: 0, watched: true, fromServer: true})
+    assertTarget(vodSeriesTarget(episodes, state, "42", true), "next", "episode-2", "watched on a server advances")
     print "ALL TESTS PASSED"
 end sub
 

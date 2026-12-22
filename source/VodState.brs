@@ -27,6 +27,13 @@ function vodState(raw as dynamic) as object
                     availability = textValue(row.availability)
                     if availability <> "missing" and availability <> "denied" and availability <> "available" then availability = "unknown"
                     entry = {id: item.id, uuid: item.uuid, key: item.key, kind: item.kind, title: left(item.title, 120), position: item.position, duration: item.duration, touch: touch, watchlist: item.watchlist, favorite: item.favorite, hidden: item.hidden, watched: item.watched, seriesId: left(textValue(row.seriesId), 20), seriesTitle: left(textValue(row.seriesTitle), 120), authorization: left(textValue(row.authorization), 64), relationId: relation, availability: availability}
+                    ' Which episode it is, so a media server's copy of the show can be matched to it.
+                    numbers = CreateObject("roRegex", "^[0-9]{1,4}$", "")
+                    if numbers.isMatch(textValue(row.season)) and numbers.isMatch(textValue(row.episode))
+                        entry.season = textValue(row.season)
+                        entry.episode = textValue(row.episode)
+                    end if
+                    if row.fromServer = true then entry.fromServer = true
                     seen[item.key] = true
                     if vodStatePinned(entry)
                         if curated.count() < 40 then curated.push(entry)
@@ -44,8 +51,11 @@ function vodState(raw as dynamic) as object
     return curated
 end function
 
+' A title watched on a media server is no choice made here, so it takes none of the forty places the
+' choices have.
 function vodStatePinned(entry as object) as boolean
-    return entry.watchlist or entry.favorite or entry.hidden or entry.watched
+    if entry.watchlist or entry.favorite or entry.hidden then return true
+    return entry.watched and entry.fromServer <> true
 end function
 
 function vodStateEntry(raw as dynamic, item as object) as object
@@ -125,6 +135,11 @@ function vodStateUpdate(raw as dynamic, item as object, patch as object) as obje
     for each key in ["position", "duration", "watchlist", "favorite", "hidden", "watched", "relationId"]
         if patch.doesExist(key) then entry[key] = patch[key]
     end for
+    for each key in ["season", "episode", "seriesTitle"]
+        if textValue(item[key]) <> "" then entry[key] = textValue(item[key])
+    end for
+    ' fromServer: its media server copy was the one played last.
+    if patch.doesExist("position") or patch.doesExist("watched") then entry.fromServer = patch.fromServer = true
     if vodStatePinned(entry) and not wasPinned
         pins = 0
         for each saved in prior
@@ -239,7 +254,7 @@ end function
 function vodLastEpisode(raw as dynamic, seriesId as string) as dynamic
     last = invalid
     for each entry in vodState(raw)
-        if entry.kind = "episode" and entry.seriesId = seriesId and entry.touch > 0 and (entry.watched or entry.position > 0)
+        if entry.kind = "episode" and entry.seriesId = seriesId and entry.touch > 0 and (entry.watched or entry.position > 0 or entry.fromServer = true)
             if last = invalid
                 last = entry
             else if entry.touch > last.touch

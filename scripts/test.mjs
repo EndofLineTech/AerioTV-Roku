@@ -7,11 +7,11 @@ import { basename, join } from 'node:path';
 // checks, and fakes for the device-only seams (registry, network, files, nodes).
 const mediaModel = ['source/MediaServerModel.brs', 'source/MediaServerKeys.brs', 'source/MediaServerEmby.brs', 'source/MediaServerJellyfin.brs', 'source/MediaServerStream.brs', 'source/MediaServerTogether.brs', 'source/ProfilePlex.brs', 'source/MediaServerStore.brs', 'source/MediaServerLists.brs', 'source/MediaServerLibrary.brs', 'source/MediaServerLetters.brs', 'source/MediaServerWatch.brs', 'source/MediaServerTitle.brs', 'source/MediaServerSetup.brs', 'source/MediaServerRules.brs', 'source/MediaServerArt.brs', 'source/MediaServerProbe.brs'];
 const mediaSupport = ['source/DispatcharrModel.brs', 'tests/support/MediaServerTestSupport.brs', 'tests/support/MediaServerFakeRegistry.brs'];
-const mediaTask = ['source/TaskSupport.brs', 'source/DispatcharrSyncKey.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaServerEmbyTask.brs', 'components/MediaServerEmbyLibrary.brs', 'components/MediaServerReports.brs', 'components/MediaXtreamIndex.brs', 'components/MediaLetterJump.brs', 'components/MediaServerArtFetch.brs', 'components/MediaPlaylistBatch.brs', 'tests/support/MediaServerFakeHttp.brs'];
+const mediaTask = ['source/TaskSupport.brs', 'source/DispatcharrSyncKey.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaServerEmbyTask.brs', 'components/MediaServerEmbyLibrary.brs', 'components/MediaServerReports.brs', 'components/MediaServerPlaylistCopy.brs', 'source/XtreamVodModel.brs', 'source/VodSeriesLoader.brs', 'components/MediaXtreamIndex.brs', 'components/MediaLetterJump.brs', 'components/MediaServerArtFetch.brs', 'components/MediaPlaylistBatch.brs', 'tests/support/MediaServerFakeHttp.brs'];
 const mediaNavigation = ['source/TaskSupport.brs', 'components/VodDeepLinkNavigation.brs', 'components/MediaServerNavigation.brs', 'components/MediaServerSetupNavigation.brs', 'components/MediaServerPlayback.brs', 'tests/support/MediaServerFakeNodes.brs'];
 // The Library screen over the real library reads: its suite has its own servers and runs the tasks
 // the screen starts, so what makes the task, draws the cards and header buttons or repeats a task function is left out.
-const mediaHub = ['source/TaskSupport.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaServerEmbyTask.brs', 'components/MediaServerEmbyLibrary.brs', 'components/MediaXtreamIndex.brs', 'components/MediaLetterJump.brs', { file: 'components/MediaHub.brs', without: ['init', 'runTask', 'requestsOn', 'cardNode'] }, { file: 'components/MediaHubCategories.brs', without: ['drawLibBar', 'drawGenres'] }, 'tests/support/MediaHubScreen.brs'];
+const mediaHub = ['source/TaskSupport.brs', 'source/VodModel.brs', 'source/XtreamModel.brs', 'components/MediaServerTask.brs', 'components/MediaServerEmbyTask.brs', 'components/MediaServerEmbyLibrary.brs', 'components/MediaServerPlaylistCopy.brs', 'components/MediaServerHubPlay.brs', 'source/XtreamVodModel.brs', 'source/VodSeriesLoader.brs', 'components/MediaXtreamIndex.brs', 'components/MediaLetterJump.brs', { file: 'components/MediaHub.brs', without: ['init', 'runTask', 'requestsOn', 'cardNode'] }, { file: 'components/MediaHubCategories.brs', without: ['drawLibBar', 'drawGenres'] }, 'tests/support/MediaHubScreen.brs'];
 const mediaSuites = {
   MediaServerPrimitives: [],
   MediaServerParsers: [],
@@ -29,6 +29,8 @@ const mediaSuites = {
   MediaServerLibraryMixes: [...mediaTask, 'tests/support/MediaServerHomes.brs'],
   MediaServerEmbyLibrary: mediaTask,
   MediaServerReports: mediaTask,
+  MediaServerPlaylistCopy: mediaTask,
+  MediaServerHubPlay: ['components/MediaServerHubPlay.brs'],
   MediaServerNavigation: mediaNavigation,
   MediaServerSetupNavigation: mediaNavigation,
   MediaServerHubReads: ['source/TaskSupport.brs', 'components/MediaHub.brs', 'tests/support/MediaServerFakeNodes.brs'],
@@ -41,8 +43,8 @@ const mediaSuites = {
   MediaHubLetterEmbyAlone: mediaHub,
   MediaHubLetterJellyfin: mediaHub,
   MediaHubLetterRules: mediaHub,
-  MediaHubSeason: ['components/MediaHubTitle.brs'],
-  MediaHubServerTitle: [{ file: 'components/MediaHubTitle.brs', without: ['play'] }],
+  MediaHubSeason: ['components/MediaServerHubPlay.brs', 'components/MediaHubTitle.brs'],
+  MediaHubServerTitle: ['components/MediaServerHubPlay.brs', { file: 'components/MediaHubTitle.brs', without: ['play'] }],
 };
 
 // A component file without the named subs and functions, for a suite that has its own.

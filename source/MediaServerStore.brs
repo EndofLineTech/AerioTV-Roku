@@ -95,7 +95,8 @@ function msStoreRead() as object
     if type(data.watchlist) <> "roArray" then data.watchlist = []
     if type(data.board) <> "roAssociativeArray" then data.board = {}
     if data.notify = invalid then data.notify = true
-    ' Setup's "Update Plex from playlist playback", on unless turned off.
+    ' Setup's "Update Plex from playlist playback", on unless turned off. Off keeps
+    ' the playlist's places and the servers' apart both ways.
     if data.playlistWatch = invalid then data.playlistWatch = true
     msNamesUse(data)
     return data

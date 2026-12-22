@@ -36,7 +36,9 @@
   <script type="text/brightscript" uri="pkg:/source/MediaServerProbe.brs" />
   <script type="text/brightscript" uri="pkg:/source/MediaServerSetup.brs" />
   <script type="text/brightscript" uri="pkg:/source/XtreamModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/XtreamVodModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/VodModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/VodSeriesLoader.brs" />
   <script type="text/brightscript" uri="MediaXtreamIndex.brs" />
   <script type="text/brightscript" uri="MediaLetterJump.brs" />
   <script type="text/brightscript" uri="MediaServerArtFetch.brs" />
@@ -45,5 +47,6 @@
   <script type="text/brightscript" uri="MediaServerEmbyTask.brs" />
   <script type="text/brightscript" uri="MediaServerEmbyLibrary.brs" />
   <script type="text/brightscript" uri="MediaServerReports.brs" />
+  <script type="text/brightscript" uri="MediaServerPlaylistCopy.brs" />
   <script type="text/brightscript" uri="MediaServerTask.brs" />
 </component>

@@ -513,15 +513,56 @@ function msPlexCard(item as object, server as object) as object
     ' What Continue Watching's menu plays: this movie or episode, from where it stopped.
     card.playKey = item.ratingKey
     card.playOffset = item.viewOffset
+    ' What tells it from the playlist's copy in Continue Watching.
+    card.playAt = {season: item.season, episode: item.episode, duration: item.duration, seenAt: msNumber(item.seenAt)}
     return card
+end function
+
+function msEpisodeAfter(left as object, right as object) as boolean
+    return left.season > right.season or (left.season = right.season and left.episode > right.episode)
 end function
 
 ' The episode a show's Play button starts.
 function msNextEpisode(episodes as object) as dynamic
     if episodes.count() = 0 then return invalid
+    ' The one played last decides: the episode after it once it is watched. Episodes marked together
+    ' share one time, and the furthest of them counts.
+    newest = invalid
+    going = invalid
     for each e in episodes
-        if e.viewOffset > 0 and e.viewCount = 0 then return e
+        seenAt = msNumber(e.seenAt)
+        if seenAt > 0 and (e.viewCount > 0 or e.viewOffset > 0)
+            if newest = invalid
+                newest = e
+            else if seenAt > msNumber(newest.seenAt) or (seenAt = msNumber(newest.seenAt) and msEpisodeAfter(e, newest))
+                newest = e
+            end if
+        end if
+        if e.viewOffset > 0 and e.viewCount = 0
+            if going = invalid
+                going = e
+            else if seenAt > msNumber(going.seenAt)
+                going = e
+            end if
+        end if
     end for
+    if newest <> invalid
+        after = invalid
+        if newest.viewCount > 0
+            for each e in episodes
+                if msEpisodeAfter(e, newest)
+                    if after = invalid
+                        after = e
+                    else if msEpisodeAfter(after, e)
+                        after = e
+                    end if
+                end if
+            end for
+        end if
+        if after <> invalid then return after
+    end if
+    ' Else the one part way.
+    if going <> invalid then return going
     lastWatched = -1
     for i = 0 to episodes.count() - 1
         if episodes[i].viewCount > 0 then lastWatched = i

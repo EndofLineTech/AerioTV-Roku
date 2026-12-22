@@ -30,7 +30,7 @@ function msCardsTogether(first as object, second as object, going = false as boo
             end for
             msTakeServerKeys(same, card)
             if going and msNumber(card.seenAt) > msNumber(same.seenAt)
-                for each name in ["playKey", "playOffset", "progress", "subtitle", "seenAt"]
+                for each name in ["playKey", "playOffset", "playAt", "progress", "subtitle", "seenAt"]
                     same[name] = card[name]
                 end for
             end if
@@ -276,4 +276,22 @@ function msMarkFailed() as string
     name = msServerName()
     if msNames().several then name = "A media server"
     return name + " did not take that change. Try again."
+end function
+
+' The episode every play button of a show names: the playlist's next one, unless a server saw an
+' episode of the show after this Roku did. {item, fromPlaylist}, or invalid with no episodes.
+function msShowNext(episodes as object, places as dynamic, seriesId as string) as dynamic
+    if episodes.count() = 0 then return invalid
+    playlist = msPlaylistNext(places, seriesId, episodes)
+    if playlist <> invalid
+        newest = 0
+        for each e in episodes
+            if msNumber(e.seenAt) > newest then newest = msNumber(e.seenAt)
+        end for
+        if playlist.seenAt >= newest
+            found = msPlexEpisode(episodes, playlist.season, playlist.episode)
+            if found <> invalid then return {item: found, fromPlaylist: true}
+        end if
+    end if
+    return {item: msNextEpisode(episodes), fromPlaylist: false}
 end function
