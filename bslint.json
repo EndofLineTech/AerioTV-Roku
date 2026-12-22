@@ -1,0 +1,27 @@
+{
+  "rules": {
+    "inline-if-style": "off",
+    "block-if-style": "off",
+    "condition-style": "off",
+    "named-function-style": "off",
+    "anon-function-style": "off",
+    "aa-comma-style": "off",
+    "type-annotations": "off",
+    "no-print": "off",
+    "no-todo": "off",
+    "no-stop": "error",
+    "eol-last": "off",
+    "color-format": "off",
+    "color-case": "off",
+    "color-alpha": "off",
+    "color-alpha-defaults": "off",
+    "color-cert": "off",
+    "case-sensitivity": "off",
+    "unused-variable": "warn",
+    "unreachable-code": "warn",
+    "consistent-return": "error",
+    "assign-all-paths": "error",
+    "no-assocarray-component-field-type": "off",
+    "no-array-component-field-type": "off"
+  }
+}

@@ -40,7 +40,7 @@ function vodSeriesTarget(episodes as object, rawState as dynamic, seriesId as st
     orphaned = false
     latestOrphan = 0
     for each entry in state
-        if entry.kind = "episode" and entry.seriesId = seriesId and (entry.watched or vodResumePosition(entry, entry.duration) > 0)
+        if entry.kind = "episode" and entry.seriesId = seriesId and (entry.watched or entry.fromServer = true or vodResumePosition(entry, entry.duration) > 0)
             index = -1
             for i = 0 to ordered.count() - 1
                 if ordered[i].key = entry.key then index = i
@@ -66,6 +66,8 @@ function vodSeriesTarget(episodes as object, rawState as dynamic, seriesId as st
         if not anchor.watched
             position = vodResumePosition(anchor, anchor.duration)
             if position > 0 and not hiddenEntries.doesExist(ordered[anchorIndex].key) then return {status: "resume", item: ordered[anchorIndex], position: position}
+            ' Played on a media server whose copy has another length: this episode, from its start here.
+            if anchor.fromServer = true and not hiddenEntries.doesExist(ordered[anchorIndex].key) then return {status: "play", item: ordered[anchorIndex], position: 0}
             return fallback
         end if
         for i = anchorIndex + 1 to ordered.count() - 1

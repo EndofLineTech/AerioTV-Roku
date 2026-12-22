@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- One person in the title page's Cast & Crew row, as on the other AerioTV apps: a 2:3 photo with
+     rounded corners, an accent ring and a slight grow when focused, then the name and the role. -->
+<component name="MediaPerson" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="showPerson" />
+    <field id="focusPercent" type="float" onChange="showFocus" />
+    <field id="width" type="float" />
+    <field id="height" type="float" />
+  </interface>
+  <script type="text/brightscript" uri="MediaPerson.brs" />
+  <children>
+    <AerioSurface id="ring" translation="[-6,-6]" width="232" height="342" radius="26" color="0x1AC4D8FF" opacity="0" />
+    <AerioSurface width="220" height="330" radius="20" color="0x14283F8C" />
+    <Label id="initial" width="220" height="330" horizAlign="center" vertAlign="center" color="0x9EB5C9FF">
+      <Font role="font" uri="font:BoldSystemFontFile" size="64" />
+    </Label>
+    <Poster id="photo" width="220" height="330" loadWidth="220" loadHeight="330" loadDisplayMode="scaleToZoom" />
+    <Poster uri="pkg:/images/ui-cutout-tl.png" width="20" height="20" blendColor="0x081525FF" />
+    <Poster uri="pkg:/images/ui-cutout-tr.png" translation="[200,0]" width="20" height="20" blendColor="0x081525FF" />
+    <Poster uri="pkg:/images/ui-cutout-bl.png" translation="[0,310]" width="20" height="20" blendColor="0x081525FF" />
+    <Poster uri="pkg:/images/ui-cutout-br.png" translation="[200,310]" width="20" height="20" blendColor="0x081525FF" />
+    <Label id="name" translation="[0,342]" width="220" height="24" horizAlign="center" color="0xE8F3FAFF">
+      <Font role="font" uri="font:SystemFontFile" size="20" />
+    </Label>
+    <Label id="role" translation="[0,366]" width="220" height="22" horizAlign="center" color="0x9EB5C9FF">
+      <Font role="font" uri="font:SystemFontFile" size="18" />
+    </Label>
+  </children>
+</component>

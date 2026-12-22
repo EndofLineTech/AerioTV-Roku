@@ -1,0 +1,191 @@
+' Plex and request server answers, read from samples shaped like the servers' own (see
+' tests/fixtures/media-server; all made up).
+
+sub main()
+    plexSignInTests()
+    plexServerTests()
+    plexItemTests()
+    plexCardTests()
+    seerrTests()
+    seerrSeasonTests()
+    cookieAndAddressTests()
+    tDone("MediaServerParsers")
+end sub
+
+sub plexSignInTests()
+    tEqual(msPlexPin(tFixture("plex-pin")), {id: "4242", code: "MOCK"}, "a new PIN")
+    tEqual(msPlexPin({id: 1}), invalid, "a PIN without a code")
+    tEqual(msPlexPin({code: "X"}), invalid, "a PIN without an id")
+    tEqual(msPlexPin("nonsense"), invalid, "not a PIN")
+    tEqual(msPlexPin(invalid), invalid, "no answer")
+end sub
+
+sub plexServerTests()
+    servers = msPlexServers(tFixture("plex-resources"))
+    ' Players, servers without a token or without an http address are left out.
+    tEqual(servers.count(), 2, "two servers can be used")
+    friend = servers[0]
+    basement = servers[1]
+    tEqual(friend.id, "shared-1", "the shared server")
+    tCheck(not friend.owned, "a shared server is not owned")
+    tEqual(basement.name, "Basement", "the owned server")
+    tEqual(basement.token, "fake-server-token", "the server's own token")
+    tCheck(basement.owned, "owned")
+    ' Home first, then direct remote, then relay; non-http addresses are dropped.
+    uris = []
+    for each c in basement.connections
+        uris.push(c.uri)
+    end for
+    tEqual(uris, ["https://10-0-0-5.abc.plex.direct:32400", "https://203-0-113-5.abc.plex.direct:32400", "https://relay.plex.example.test:8443"], "addresses in preference order")
+    tCheck(basement.connections[0].local and not basement.connections[0].relay, "the first is the home address")
+    tCheck(basement.connections[2].relay, "the last is the relay")
+    tEqual(msPlexServers(invalid).count(), 0, "no answer")
+    tEqual(msPlexServers({}).count(), 0, "an object is not a list")
+    tEqual(msPlexServers([{provides: "server", accessToken: "t", connections: "x"}]).count(), 0, "connections of the wrong type")
+    sections = msPlexSections(tFixture("plex-sections"))
+    tEqual(sections.count(), 3, "movie and show libraries only")
+    tEqual(sections[1], {id: "2", title: "TV Shows", kind: "show"}, "a show library")
+    tEqual(sections[2].id, "4", "a second movie library")
+    tEqual(msPlexSections({MediaContainer: "x"}).count(), 0, "a broken container")
+    tEqual(msPlexSections(invalid).count(), 0, "no answer")
+end sub
+
+sub plexItemTests()
+    items = msPlexItems(tFixture("plex-movies"))
+    tEqual(items.count(), 4, "movies only, with a rating key")
+    harbour = items[0]
+    tEqual(harbour.tmdbId, "900101", "the TMDB id from the Guid list, past the IMDb one")
+    tEqual(harbour.viewCount, 1, "watched once")
+    tEqual(harbour.duration, 7010, "duration in seconds")
+    tEqual(harbour.partKey, "/library/parts/101/file.mp4", "the file to play")
+    tCheck(harbour.direct, "an mp4 with h264 and aac plays directly")
+    tEqual(msRatingText(harbour.rating), "8.4", "audience rating")
+    tEqual(harbour.intro, invalid, "no intro marker")
+    tEqual(items[1].viewOffset, 1800, "resume point in seconds")
+    tEqual(msRatingText(items[1].rating), "7.1", "the critic rating stands in when there is no audience one")
+    tCheck(not items[2].direct, "dts audio in mkv is not direct")
+    tEqual(items[3].intro, {start: 30, finish: 95}, "the intro marker, not the credits")
+    tEqual(msPlexItem({ratingKey: "1", type: "clip"}), invalid, "a clip is not a title")
+    tEqual(msPlexItem("x"), invalid, "not an item")
+    tEqual(msPlexItems({MediaContainer: {Metadata: "x"}}).count(), 0, "metadata of the wrong type")
+    episodes = msPlexItems(tFixture("plex-episodes"))
+    tEqual(episodes.count(), 4, "four episodes")
+    tEqual(episodes[2].season, 2, "season number")
+    tEqual(episodes[2].episode, 1, "episode number")
+    tEqual(episodes[2].showKey, "201", "the show's rating key")
+    tEqual(episodes[2].intro, {start: 5, finish: 65}, "episode intro")
+    tEqual(episodes[0].airDate, "2019-01-11", "air date")
+    tEqual(msPlexTmdbId({guid: [{id: "tmdb://55"}]}), "55", "the lower-case guid list too")
+    tEqual(msPlexTmdbId({Guid: "tmdb://55"}), "", "a guid that is not a list")
+    tEqual(msPlexTmdbId({Guid: [{id: "imdb://tt1"}, "x"]}), "", "no TMDB id")
+    tEqual(msPlexTmdbId({}), "", "no guid")
+    ok = [["mp4", "h264", "aac", true], ["mkv", "hevc", "eac3", true], ["mov", "vp9", "opus", true], ["m4v", "av1", "flac", true], ["avi", "h264", "aac", false], ["mp4", "mpeg2video", "aac", false], ["mp4", "h264", "dts", false], ["", "h264", "aac", false]]
+    for each row in ok
+        tEqual(msPlexPlayable({container: row[0], videoCodec: row[1], audioCodec: row[2]}, {}), row[3], "direct play of " + row[0] + "/" + row[1] + "/" + row[2])
+    end for
+    tCheck(msPlexPlayable({container: "avi", videoCodec: "H264", audioCodec: "AAC"}, {container: "MP4"}), "the part's container wins and case does not matter")
+end sub
+
+sub plexCardTests()
+    server = {uri: "http://10.0.0.5:32400", token: "fake token"}
+    movies = msPlexItems(tFixture("plex-movies"))
+    card = msPlexCard(movies[1], server)
+    tEqual(card.key, "movie:900102", "a Plex movie is keyed by its TMDB id")
+    tEqual(card.ratingKey, "102", "rating key")
+    tEqual(card.poster, "http://10.0.0.5:32400/photo/:/transcode?width=240&height=360&minSize=1&url=%2Flibrary%2Fmetadata%2F102%2Fthumb%2F1&X-Plex-Token=fake%20token", "poster through Plex's transcoder")
+    tEqual(card.playKey, "102", "Continue Watching plays this movie")
+    tEqual(card.playOffset, 1800, "from where it stopped")
+    tCheck(card.progress > 0.2 and card.progress < 0.3, "progress is the watched share")
+    episode = msPlexCard(msPlexItems(tFixture("plex-episodes"))[2], server)
+    tEqual(episode.kind, "series", "an episode stands for its show")
+    tEqual(episode.ratingKey, "201", "the show's key")
+    tEqual(episode.title, "Prairie Doctors", "the show's title")
+    tEqual(episode.subtitle, "S2 E1", "the episode it is at")
+    tEqual(episode.tmdbId, "", "the episode's id is not the show's")
+    tEqual(episode.playKey, "2010201", "but it plays the episode")
+    tEqual(episode.rating, 0.0, "no episode rating on the show's poster")
+    tCheck(instr(1, episode.poster, "%2Flibrary%2Fmetadata%2F201%2Fthumb") > 0, "the show's poster")
+    show = msPlexCard(msPlexItems(tFixture("plex-shows"))[0], server)
+    tEqual(show.kind, "series", "a show")
+    tEqual(show.key, "series:900201", "keyed by its id")
+    season = msPlexCard({plexType: "season", ratingKey: "s1", showKey: "201", showTitle: "Prairie Doctors", showThumb: "", season: 1, episode: 0, duration: 0, viewOffset: 0, thumb: "", title: "Season 1", year: 0, tmdbId: "", overview: "", rating: 0.0}, server)
+    tEqual(season.subtitle, "", "a season has no episode line")
+    tEqual(msPlexPoster("", "t", "/x"), "", "no poster without an address")
+    tEqual(msPlexPoster("http://a", "t", ""), "", "no poster without a picture")
+    tEqual(msPlexStill("http://a", "t", "/x"), "http://a/photo/:/transcode?width=400&height=225&minSize=1&url=%2Fx&X-Plex-Token=t", "an episode still is 16:9")
+    tEqual(msPlexStill("", "t", "/x"), "", "no still without an address")
+end sub
+
+sub seerrTests()
+    page = tFixture("seerr-page")
+    all = msSeerrPage(page, "")
+    tEqual(all.count(), 4, "movies and shows; people and broken rows are left out")
+    harbour = all[0]
+    tEqual(harbour.badge, "On Plex", "available with a rating key")
+    tEqual(harbour.ratingKey, "101", "the Plex rating key the request server knows")
+    tEqual(harbour.year, 2021, "year from the release date")
+    tEqual(harbour.poster, "https://image.tmdb.org/t/p/w342/poster-900101.png", "TMDB poster")
+    tEqual(msRatingText(harbour.rating), "7.3", "vote average")
+    tEqual(all[1].kind, "series", "tv is a series")
+    tEqual(all[1].title, "Frontier Radio", "a show's name")
+    tEqual(all[1].badge, "Requested", "pending")
+    tEqual(all[2].percent, 75, "download percent from sizes")
+    tEqual(all[2].badge, "Downloading 75%", "downloading")
+    tEqual(all[3].badge, "Request", "not requested yet")
+    tEqual(msSeerrPage(page, "series").count(), 1, "shows only")
+    tEqual(msSeerrPage(page, "movie").count(), 3, "movies only")
+    tEqual(msSeerrPage(invalid, "").count(), 0, "no answer")
+    tEqual(msSeerrCard({id: 5, title: "Forced", releaseDate: "1999"}, "movie").tmdbId, "5", "a detail answer with its type given")
+    tEqual(msSeerrCard({id: 5, mediaType: "person", name: "P"}), invalid, "a person is not a title")
+    tEqual(msSeerrCard({mediaType: "movie", title: "No Id"}), invalid, "a title without an id")
+    tEqual(msSeerrPercent({downloadStatus: [{size: 100, sizeLeft: 25}, {size: 100, sizeLeft: 75}]}), 50, "percent across files")
+    tEqual(msSeerrPercent({downloadStatus: []}), -1, "no files")
+    tEqual(msSeerrPercent({downloadStatus: [{size: 0}]}), -1, "no size")
+    tEqual(msSeerrPercent({}), -1, "no download")
+    tEqual(msSeerrPercent({downloadStatus: [{size: "1000", sizeLeft: "0"}]}), 100, "sizes as text")
+end sub
+
+sub seerrSeasonTests()
+    seasons = msSeerrSeasons(tFixture("seerr-tv"))
+    tEqual(seasons.count(), 3, "specials are left out")
+    tEqual(seasons[0], {number: 1, available: true, requested: false, requestable: false}, "season one is on Plex")
+    tEqual(seasons[1], {number: 2, available: false, requested: true, requestable: false}, "season two is requested")
+    tEqual(seasons[2], {number: 3, available: false, requested: false, requestable: true}, "a declined season can be asked for again")
+    tEqual(msRequestLabel(msCard({kind: "series", tmdbId: "900202"}), seasons), "Request Missing Seasons", "some seasons missing")
+    deleted = msSeerrSeasons({mediaInfo: {seasons: [{seasonNumber: 1, status: 7}], requests: [{status: 2, seasons: [{seasonNumber: 1}]}]}, seasons: [{seasonNumber: 1}]})
+    tCheck(deleted[0].requestable, "a deleted season can be requested again")
+    tEqual(msSeerrSeasons(invalid).count(), 0, "no answer")
+    both = {status: 5, status4k: 3, downloadStatus: [{size: 10, sizeLeft: 0}], downloadStatus4k: [{size: 100, sizeLeft: 40}]}
+    tEqual([msSeerrStatus(both, false), msSeerrStatus(both, true)], [5, 3], "the usual copy's status and the 4K copy's")
+    tEqual([msSeerrDownloads(both, false)[0].size, msSeerrDownloads(both, true)[0].size], [10, 100], "and their downloads")
+    tEqual([msSeerrPercent(both), msSeerrPercent(both, true)], [100, 60], "each with its own progress")
+    card = msCard({kind: "movie", title: "Arrival", status: 5})
+    msSeerrUse4k(card, both)
+    tEqual([card.status, card.percent, card.downloading], [3, 60, true], "a 4K request's card goes by the 4K copy")
+    tEqual(card.badge, msBadge(card), "and its badge says so")
+    fourK = msSeerrSeasons({mediaInfo: {requests: [{status: 2, is4k: true, seasons: [{seasonNumber: 1}]}]}, seasons: [{seasonNumber: 1}]})
+    tCheck(fourK[0].requestable and not fourK[0].requested, "a 4K request leaves the usual season open to ask for")
+end sub
+
+sub cookieAndAddressTests()
+    headers = [{"Content-Type": "application/json"}, {"Set-Cookie": "other=1; Path=/"}, {"set-cookie": "connect.sid=s%3Aabc.def; Path=/; HttpOnly"}]
+    tEqual(msSessionCookie(headers), "connect.sid=s%3Aabc.def", "the session cookie, without its attributes")
+    tEqual(msSessionCookie([{"Set-Cookie": "other=1"}]), "", "no session cookie")
+    tEqual(msSessionCookie([]), "", "no headers")
+    tEqual(msSeerrAddress(" https://requests.example.test/api/v1/ "), "https://requests.example.test", "the API path and slashes go")
+    tEqual(msSeerrAddress("requests.example.test"), "https://requests.example.test", "https is assumed on the internet")
+    tEqual(msSeerrAddress("seerr.lan:5055"), "http://seerr.lan:5055", "and http at home")
+    for each host in ["localhost", "nas", "tower.local", "box.lan", "media.home", "x.home.arpa", "srv.internal", "pc.localdomain", "10.1.2.3", "127.0.0.1", "192.168.0.9", "172.16.4.4", "169.254.1.1", "100.64.0.7", "100.127.1.1", "[::1]", "[fe80::1]", "[fd00::5]"]
+        tCheck(msIsLocalHost(host), host + " is at home")
+    end for
+    for each host in ["", "example.com", "8.8.8.8", "172.32.0.1", "100.128.0.1", "100.63.0.1", "999.1.1.1", "[2001:db8::1]", "evil.local.example.com"]
+        tCheck(not msIsLocalHost(host), host + " is on the internet")
+    end for
+    tEqual(msSeerrAddress("ftp://x"), "", "only http")
+    tEqual(msSeerrAddress(""), "", "nothing")
+    tEqual(msSeerrAddress("http://a b"), "", "spaces are not an address")
+    tEqual(msBrands("movie")[0], {id: 2, label: "Disney"}, "studios start with Disney")
+    tEqual(msBrands("movie").count(), 12, "twelve studios")
+    tEqual(msBrands("series")[0].label, "Netflix", "networks start with Netflix")
+    tEqual(msBrands("series").count(), 16, "sixteen networks")
+end sub

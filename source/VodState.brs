@@ -27,6 +27,13 @@ function vodState(raw as dynamic) as object
                     availability = textValue(row.availability)
                     if availability <> "missing" and availability <> "denied" and availability <> "available" then availability = "unknown"
                     entry = {id: item.id, uuid: item.uuid, key: item.key, kind: item.kind, title: left(item.title, 120), position: item.position, duration: item.duration, touch: touch, watchlist: item.watchlist, favorite: item.favorite, hidden: item.hidden, watched: item.watched, seriesId: left(textValue(row.seriesId), 20), seriesTitle: left(textValue(row.seriesTitle), 120), authorization: left(textValue(row.authorization), 64), relationId: relation, availability: availability}
+                    ' Which episode it is, so a media server's copy of the show can be matched to it.
+                    numbers = CreateObject("roRegex", "^[0-9]{1,4}$", "")
+                    if numbers.isMatch(textValue(row.season)) and numbers.isMatch(textValue(row.episode))
+                        entry.season = textValue(row.season)
+                        entry.episode = textValue(row.episode)
+                    end if
+                    if row.fromServer = true then entry.fromServer = true
                     seen[item.key] = true
                     if vodStatePinned(entry)
                         if curated.count() < 40 then curated.push(entry)
@@ -44,8 +51,11 @@ function vodState(raw as dynamic) as object
     return curated
 end function
 
+' A title watched on a media server is no choice made here, so it takes none of the forty places the
+' choices have.
 function vodStatePinned(entry as object) as boolean
-    return entry.watchlist or entry.favorite or entry.hidden or entry.watched
+    if entry.watchlist or entry.favorite or entry.hidden then return true
+    return entry.watched and entry.fromServer <> true
 end function
 
 function vodStateEntry(raw as dynamic, item as object) as object
@@ -125,6 +135,11 @@ function vodStateUpdate(raw as dynamic, item as object, patch as object) as obje
     for each key in ["position", "duration", "watchlist", "favorite", "hidden", "watched", "relationId"]
         if patch.doesExist(key) then entry[key] = patch[key]
     end for
+    for each key in ["season", "episode", "seriesTitle"]
+        if textValue(item[key]) <> "" then entry[key] = textValue(item[key])
+    end for
+    ' fromServer: its media server copy was the one played last.
+    if patch.doesExist("position") or patch.doesExist("watched") then entry.fromServer = patch.fromServer = true
     if vodStatePinned(entry) and not wasPinned
         pins = 0
         for each saved in prior
@@ -202,7 +217,7 @@ end function
 ' Arrays read back from SceneGraph fields may be non-resizable on the device.
 function vodDetailMenu(item as object, entry as object) as object
     actions = ["play"]
-    buttons = ["Play from beginning"]
+    buttons = ["Play from Playlist"]
     if item.kind = "series"
         actions = ["episodes"]
         buttons = ["Browse episodes"]
@@ -211,7 +226,7 @@ function vodDetailMenu(item as object, entry as object) as object
         buttons = ["Play as MP4", "Play as Matroska"]
     else if vodResumePosition(entry, entry.duration) > 0
         actions.unshift("resume")
-        buttons.unshift("Resume")
+        buttons = ["Resume from Playlist", "Play from beginning"]
     end if
     label = "Add to watchlist"
     if entry.watchlist then label = "Remove from To Watch" else label = "Add to To Watch"
@@ -232,4 +247,37 @@ function vodDetailMenu(item as object, entry as object) as object
     end if
     buttons.push("Back") : actions.push("back")
     return {actions: actions, buttons: buttons}
+end function
+
+' The episode of a show played or marked last, or invalid. Rows saved before the play order was kept
+' cannot say.
+function vodLastEpisode(raw as dynamic, seriesId as string) as dynamic
+    last = invalid
+    for each entry in vodState(raw)
+        if entry.kind = "episode" and entry.seriesId = seriesId and entry.touch > 0 and (entry.watched or entry.position > 0 or entry.fromServer = true)
+            if last = invalid
+                last = entry
+            else if entry.touch > last.touch
+                last = entry
+            end if
+        end if
+    end for
+    return last
+end function
+
+' Where the episode grid opens for vodLastEpisode, asked of one page at a time: the episode after it, or
+' that one while it is unfinished. page is the page to load next, 0 to stay. A show it is not on opens at
+' its start.
+function vodEpisodeSeek(items as object, last as object, page as integer, hasNext as boolean) as object
+    for i = 0 to items.count() - 1
+        if items[i].key = last.key
+            if not last.watched then return {index: i, page: 0, found: true}
+            if i < items.count() - 1 then return {index: i + 1, page: 0, found: true}
+            if hasNext then return {index: 0, page: page + 1, found: true}
+            return {index: i, page: 0, found: true}
+        end if
+    end for
+    if hasNext and page < 25 then return {index: 0, page: page + 1, found: false}
+    if page = 1 then return {index: 0, page: 0, found: true}
+    return {index: 0, page: 1, found: true}
 end function

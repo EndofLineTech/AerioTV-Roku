@@ -9,6 +9,8 @@ sub configureNavigation()
     focused = m.top.selected
     if m.top.active and m.index >= 0 and m.index < m.items.count() then focused = m.items[m.index].id
     m.items = m.top.items
+    ' A strip can be repainted before its owner gives it items; an unset array field reads as invalid.
+    if type(m.items) <> "roArray" then m.items = []
     m.top.removeChildrenIndex(m.top.getChildCount(), 0)
     m.cells = []
     start = 0

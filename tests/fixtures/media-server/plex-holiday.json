@@ -1,0 +1,29 @@
+{
+ "MediaContainer": {
+  "Metadata": [
+   {
+    "ratingKey": "301",
+    "type": "movie",
+    "title": "The Christmas Rink",
+    "year": 2022,
+    "Guid": [
+     {
+      "id": "tmdb://900301"
+     }
+    ],
+    "thumb": "/library/metadata/301/thumb/1"
+   },
+   {
+    "ratingKey": "302",
+    "type": "movie",
+    "title": "Snow Patrol",
+    "year": 2020,
+    "Guid": [
+     {
+      "id": "tmdb://900302"
+     }
+    ]
+   }
+  ]
+ }
+}

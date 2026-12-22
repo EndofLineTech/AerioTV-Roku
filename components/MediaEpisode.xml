@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- One episode in the title page's strip, as on the other AerioTV apps: a 16:9 still with rounded
+     corners and a dark fade at the bottom, the "E5" pill, a watched check, the progress line, then
+     the title and "45m · Mar 14, 2024". Focus grows it, with no ring. -->
+<component name="MediaEpisode" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="showEpisode" />
+    <field id="focusPercent" type="float" onChange="showFocus" />
+    <field id="width" type="float" />
+    <field id="height" type="float" />
+  </interface>
+  <script type="text/brightscript" uri="MediaEpisode.brs" />
+  <children>
+    <Rectangle width="360" height="202" color="0x14283F8C" />
+    <Poster id="still" width="360" height="202" loadWidth="360" loadHeight="202" loadDisplayMode="scaleToZoom" />
+    <Poster translation="[0,101]" width="360" height="101" uri="pkg:/images/media-hero-bottom.png" blendColor="0x0000008C" />
+    <Poster uri="pkg:/images/ui-cutout-tl.png" width="12" height="12" blendColor="0x081525FF" />
+    <Poster uri="pkg:/images/ui-cutout-tr.png" translation="[348,0]" width="12" height="12" blendColor="0x081525FF" />
+    <Poster uri="pkg:/images/ui-cutout-bl.png" translation="[0,190]" width="12" height="12" blendColor="0x081525FF" />
+    <Poster uri="pkg:/images/ui-cutout-br.png" translation="[348,190]" width="12" height="12" blendColor="0x081525FF" />
+    <AerioSurface id="numberFill" translation="[10,162]" width="56" height="28" radius="14" color="0x0000008C" />
+    <Label id="number" translation="[10,162]" width="56" height="28" horizAlign="center" vertAlign="center" color="0xFFFFFFFF">
+      <Font role="font" uri="font:BoldSystemFontFile" size="20" />
+    </Label>
+    <AerioSurface id="watchedFill" translation="[324,8]" width="28" height="28" radius="14" color="0x00000073" visible="false" />
+    <Label id="watched" translation="[324,8]" width="28" height="28" horizAlign="center" vertAlign="center" text="✓" color="0x1AC4D8FF" visible="false">
+      <Font role="font" uri="font:BoldSystemFontFile" size="20" />
+    </Label>
+    <Rectangle id="track" translation="[0,197]" width="0" height="5" color="0x00000000" visible="false" />
+    <Rectangle id="fill" translation="[0,197]" width="0" height="5" color="0x1AC4D8FF" visible="false" />
+    <Label id="title" translation="[0,210]" width="360" height="24" color="0xE8F3FAFF">
+      <Font role="font" uri="font:SystemFontFile" size="20" />
+    </Label>
+    <Label id="line" translation="[0,234]" width="360" height="22" color="0x9EB5C9FF">
+      <Font role="font" uri="font:SystemFontFile" size="18" />
+    </Label>
+  </children>
+</component>

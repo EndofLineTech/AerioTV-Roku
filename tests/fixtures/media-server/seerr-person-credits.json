@@ -1,0 +1,46 @@
+{
+ "cast": [
+  {
+   "id": 900101,
+   "mediaType": "movie",
+   "posterPath": "/poster-900101.png",
+   "overview": "The Harbour Light is made-up.",
+   "voteAverage": 7.25,
+   "popularity": 10,
+   "title": "The Harbour Light",
+   "releaseDate": "2021-03-15"
+  },
+  {
+   "id": 900107,
+   "mediaType": "movie",
+   "posterPath": "/poster-900107.png",
+   "overview": "The Long Weekend is made-up.",
+   "voteAverage": 7.25,
+   "popularity": 90,
+   "title": "The Long Weekend",
+   "releaseDate": "2020-03-15"
+  },
+  {
+   "id": 900206,
+   "mediaType": "tv",
+   "posterPath": "/poster-900206.png",
+   "overview": "Night Shift North is made-up.",
+   "voteAverage": 7.25,
+   "popularity": 70,
+   "name": "Night Shift North",
+   "firstAirDate": "2023-01-01"
+  }
+ ],
+ "crew": [
+  {
+   "id": 900107,
+   "mediaType": "movie",
+   "posterPath": "/poster-900107.png",
+   "overview": "The Long Weekend is made-up.",
+   "voteAverage": 7.25,
+   "popularity": "90",
+   "title": "The Long Weekend",
+   "releaseDate": "2020-03-15"
+  }
+ ]
+}

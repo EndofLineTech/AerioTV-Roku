@@ -451,6 +451,13 @@ sub runPlayerLifecycleChecks()
     onMediaProgress(vodProgressEvent({account: m.accountIdentity, identity: "vod-session", key: savedItem.key, mode: "vod", state: "playing", position: 10, duration: 900, finished: false, closing: false}))
     assertEqual(m.vod.history.count(), 1, "confirmed playing progress records recently watched")
     assertEqual(m.mediaHistoryRecorded, true, "one recording per playback session")
+    ' At 91 percent: watched only when a media server has the title too, as it counts it.
+    onMediaProgress(vodProgressEvent({account: m.accountIdentity, identity: "vod-session", key: savedItem.key, mode: "vod", state: "paused", position: 820, duration: 900, finished: false, closing: false}))
+    assertEqual(vodStateEntry(m.accountPreferences.vod, savedItem).watched, false, "a playlist title is finished at 95 percent")
+    m.tOnServer = true
+    onMediaProgress(vodProgressEvent({account: m.accountIdentity, identity: "vod-session", key: savedItem.key, mode: "vod", state: "playing", position: 820, duration: 900, finished: false, closing: false}))
+    assertEqual(vodStateEntry(m.accountPreferences.vod, savedItem).watched, true, "one on a media server too at 90")
+    m.tOnServer = false
     m.vod.config = {accountScope: "account-one"}
     m.vod.isSameNode = function(node as object) as boolean
         return true
@@ -2074,3 +2081,12 @@ sub runGuideVodDuringMiniFailure()
         assertEqual(m.page, "guide", "missing or retired callback leaves Guide usable")
     end for
 end sub
+
+' No media or request server here, so Movies and TV Shows stay on the playlist.
+function openMediaHub(kind as string, open as string) as boolean
+    return false
+end function
+
+function reopenMediaHub() as boolean
+    return false
+end function

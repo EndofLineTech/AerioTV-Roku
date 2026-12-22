@@ -109,6 +109,11 @@ sub onSettingsHubSelection(event as object)
         end if
         return
     end if
+    if item.action = "mediaServer"
+        closeSettingsHub()
+        openMediaHub("movie", "settings")
+        return
+    end if
     if item.action = "connection"
         closeSettingsHub()
         showConnection()

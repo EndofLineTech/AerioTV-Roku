@@ -1,0 +1,34 @@
+{
+ "count": 3,
+ "next": "https://playlist.example.test/api/vod/movies/?page=2",
+ "results": [
+  {
+   "id": 501,
+   "name": "Northern Static",
+   "year": 2023,
+   "tmdb_id": "900102",
+   "description": "Playlist copy.",
+   "rating": "6.5",
+   "logo": {
+    "id": 77
+   }
+  },
+  {
+   "id": 502,
+   "name": "4K | Glass Orchard (2026)",
+   "year": null,
+   "tmdb_id": 0,
+   "logo": null
+  },
+  {
+   "id": 503,
+   "name": "Gingerbread Street",
+   "year": 2023,
+   "tmdb_id": "900114"
+  },
+  {
+   "id": null,
+   "name": "Broken Row"
+  }
+ ]
+}

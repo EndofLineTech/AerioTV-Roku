@@ -1,4 +1,6 @@
 sub main()
+    testEpisodeSeek()
+    testFromServer()
     item = vodNormalize({id: 2, uuid: "movie-2", name: "A movie"}, "movie")
     state = vodStateUpdate(invalid, item, {position: 100, duration: 1000, watchlist: true})
     if vodResumePosition(state[0], 1000) <> 100 then stop
@@ -117,5 +119,64 @@ sub main()
     episode = vodNormalize({id: 90, uuid: "xc-episode-90", name: "Episode", series: {id: 12}}, "episode")
     history = vodHistoryRecord(history, episode)
     if history[0].seriesId <> "12" or vodHistoryRecord(history, {id: "bad", kind: "movie"}).count() <> history.count() then stop
+    ' The playlist watchlist and hidden titles are what Dispatcharr Sync's watchlist and hiddenTitles
+    ' rows carry. A mark on a title only the Plex or request server has is kept in the media server's
+    ' own store, and even if one were written here in its shape, the playlist state drops it.
+    serverMarks = [{kind: "movie", title: "Glass Orchard", year: 2026, tmdbId: "900110", ratingKey: "77", playlistId: "", watchlist: true}, {key: "movie:900110", kind: "movie", title: "Glass Orchard", tmdbId: "900110", playlistId: "", hidden: true}, {kind: "series", id: "plex:5150", uuid: "", title: "Tin Harbor", watchlist: true}, {kind: "movie", id: "-5150", uuid: "plex-5150", title: "Tin Harbor", hidden: true}]
+    if vodState(serverMarks).count() <> 0 then stop
     print "ALL TESTS PASSED"
+end sub
+
+' A media server's play of a title the playlist has.
+sub testFromServer()
+    item = vodNormalize({id: 7, uuid: "srv-7", name: "Pilot", series: {id: 42, name: "Prairie Doctors"}, season_number: 2, episode_number: 1}, "episode")
+    state = vodStateUpdate([], item, {position: 0, duration: 2700, watched: false, fromServer: true})
+    if state.count() <> 1 or state[0].fromServer <> true or state[0].season <> "2" or state[0].episode <> "1" or state[0].seriesTitle <> "Prairie Doctors" then stop
+    if vodLastEpisode(state, "42").key <> item.key then stop
+    ' Watched there takes none of the forty places, and never the "full" notice.
+    for i = 1 to 40
+        state = vodStateUpdate(state, vodNormalize({id: i + 100, uuid: "pin-" + i.toStr(), name: "Pin"}, "movie"), {watchlist: true})
+    end for
+    state = vodStateUpdate(state, item, {position: 0, watched: true, fromServer: true})
+    if state = invalid then stop
+    if state.count() <> 41 or vodStatePinned(state[40]) then stop
+    if vodStateUpdate(state, item, {watched: true}) <> invalid then stop
+    ' Played on the playlist since: a row like any other.
+    state = vodStateUpdate(state, item, {position: 60, watched: false})
+    for each row in vodState(state)
+        if row.key = item.key and (row.fromServer = true or row.position <> 60) then stop
+    end for
+end sub
+
+sub testEpisodeSeek()
+    page = []
+    for i = 1 to 4
+        page.push(vodNormalize({id: i, uuid: "seek-" + i.toStr(), name: "Episode", series: {id: 42}, season_number: 1, episode_number: i}, "episode"))
+    end for
+    if vodLastEpisode([], "42") <> invalid then stop
+    state = vodStateUpdate([], page[0], {watched: true})
+    state = vodStateUpdate(state, page[2], {watched: true})
+    last = vodLastEpisode(state, "42")
+    if last.key <> page[2].key or vodLastEpisode(state, "43") <> invalid then stop
+    ' The one after it, past the unwatched second episode.
+    at = vodEpisodeSeek(page, last, 1, true)
+    if at.index <> 3 or at.page <> 0 or not at.found then stop
+    ' An unfinished one is returned to.
+    state = vodStateUpdate(state, page[1], {position: 100, duration: 1000})
+    at = vodEpisodeSeek(page, vodLastEpisode(state, "42"), 1, true)
+    if at.index <> 1 or at.page <> 0 then stop
+    ' The last on its page leads to the next page; the last of the show stays.
+    state = vodStateUpdate(state, page[3], {watched: true})
+    last = vodLastEpisode(state, "42")
+    at = vodEpisodeSeek(page, last, 1, true)
+    if at.index <> 0 or at.page <> 2 or not at.found then stop
+    at = vodEpisodeSeek(page, last, 1, false)
+    if at.index <> 3 or at.page <> 0 then stop
+    ' On a later page, and on none of them.
+    at = vodEpisodeSeek([page[0]], last, 1, true)
+    if at.page <> 2 or at.found then stop
+    at = vodEpisodeSeek([page[0]], last, 3, false)
+    if at.page <> 1 or at.index <> 0 or not at.found then stop
+    at = vodEpisodeSeek([], last, 1, false)
+    if at.page <> 0 or at.index <> 0 then stop
 end sub

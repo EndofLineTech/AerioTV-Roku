@@ -113,6 +113,18 @@
   <script type="text/brightscript" uri="pkg:/source/VodState.brs" />
   <script type="text/brightscript" uri="pkg:/source/VodPlaybackSupport.brs" />
   <script type="text/brightscript" uri="MediaNavigation.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerKeys.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerStore.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerRegistry.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerWatch.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerRules.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerLists.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerSetup.brs" />
+  <script type="text/brightscript" uri="MediaServerNavigation.brs" />
+  <script type="text/brightscript" uri="MediaServerPlayback.brs" />
+  <script type="text/brightscript" uri="MediaServerSetupNavigation.brs" />
+  <script type="text/brightscript" uri="MediaServerNodes.brs" />
   <script type="text/brightscript" uri="VodDeepLinkNavigation.brs" />
   <script type="text/brightscript" uri="pkg:/source/DiagnosticModel.brs" />
   <script type="text/brightscript" uri="Diagnostics.brs" />
@@ -138,6 +150,7 @@
     <Group id="screen" />
     <GuideView id="guide" visible="false" />
     <VodView id="vodLibrary" visible="false" />
+    <MediaHub id="mediaHub" visible="false" />
     <DvrView id="dvrView" visible="false" />
     <OnDemandPlayer id="onDemandPlayer" visible="false" />
     <Group id="miniFrame" visible="false">
@@ -196,5 +209,6 @@
       <Rectangle width="1920" height="1080" color="0x0A1628FF" />
       <Label id="profileGateMessage" translation="[160,440]" width="1600" height="200" wrap="true" font="font:LargeSystemFont" />
     </Group>
+    <MediaReadyWatcher id="mediaReady" />
   </children>
 </component>

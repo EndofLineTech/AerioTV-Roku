@@ -1,0 +1,40 @@
+{
+ "MediaContainer": {
+  "SearchResults": [
+   {
+    "SearchResult": [
+     {
+      "Metadata": {
+       "ratingKey": "d900113",
+       "guid": "plex://movie/d900113",
+       "type": "movie",
+       "title": "Ten Below Zero",
+       "year": 2024,
+       "thumb": "https://images.example.test/poster-900113.png",
+       "Guid": [
+        {
+         "id": "tmdb://900113"
+        }
+       ]
+      }
+     },
+     {
+      "Metadata": {
+       "ratingKey": "d900999",
+       "guid": "plex://movie/d900999",
+       "type": "movie",
+       "title": "Ten Below Zero",
+       "year": 1999,
+       "thumb": "https://images.example.test/poster-900999.png",
+       "Guid": [
+        {
+         "id": "tmdb://900999"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

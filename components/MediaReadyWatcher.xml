@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="MediaReadyWatcher" extends="Group">
+  <interface>
+    <field id="due" type="boolean" alwaysNotify="true" />
+    <function name="check" />
+    <function name="announce" />
+    <function name="later" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/source/TaskSupport.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerKeys.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerStore.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerRegistry.brs" />
+  <script type="text/brightscript" uri="MediaReadyWatcher.brs" />
+  <children>
+    <Group id="banner" translation="[560,30]" visible="false">
+      <Rectangle width="800" height="80" color="0x1AC4D8F2" />
+      <Label id="text" translation="[20,0]" width="760" height="80" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont" color="0x06121EFF" />
+    </Group>
+    <Timer id="clock" duration="45" repeat="false" />
+    <Timer id="hide" duration="8" />
+  </children>
+</component>

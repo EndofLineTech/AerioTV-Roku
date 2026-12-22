@@ -39,7 +39,7 @@ sub main()
         changed["categories"]["FutureCategory"]["data"].delete("Case")
         check(not dispatcharrSyncCheckedWriteBody(original, changed, ["profiles"]).ok, "native preservation refuses loss of a case-distinct future member")
     end if
-    for each change in ["future-envelope", "future-category", "removed-category", "extra-category", "schema", "timestamp", "rebuilt-stamp", "rebuilt-device", "bad-row", "floating-stamp", "floating-order", "bad-tombstone", "floating-removed-id", "unknown-rebuild", "duplicate-rebuild", "empty-rebuild", "malformed-original"]
+    for each change in ["future-envelope", "future-category", "removed-category", "extra-category", "schema", "timestamp", "rebuilt-stamp", "rebuilt-device", "bad-row", "floating-stamp", "floating-order", "bad-tombstone", "floating-removed-id", "unknown-rebuild", "duplicate-rebuild", "empty-rebuild", "malformed-original", "watchlist-rebuild", "hidden-titles-rebuild"]
         original = syncWriteBodyFixture()
         proposed = syncWriteBodyFixture()
         proposed["categories"]["profiles"]["deviceId"] = "roku-device"
@@ -61,6 +61,10 @@ sub main()
         if change = "duplicate-rebuild" then rebuilt = ["profiles", "profiles"]
         if change = "empty-rebuild" then rebuilt = []
         if change = "malformed-original" then original["schemaVersion"] = 4
+        ' Watchlist and hidden-title rows are not written from this Roku. Writing them must first go
+        ' through msShareableMarks so media-server-only titles stay on the device (see the coverage gate).
+        if change = "watchlist-rebuild" then rebuilt = ["watchlist"]
+        if change = "hidden-titles-rebuild" then rebuilt = ["hiddenTitles"]
         check(not dispatcharrSyncCheckedWriteBody(original, proposed, rebuilt).ok, "checked write refuses " + change + " rather than overwriting unowned or unreadable wire data")
     end for
     original = syncWriteBodyFixture()
@@ -82,6 +86,13 @@ sub main()
         return {}
     end function
     check(not dispatcharrSyncCheckedWriteBody(original, proposed, ["profiles"]).ok, "the exact encoded body must independently reparse and revalidate before transport")
+    ' Refused at the first gate, before any category data is looked at, on the host and the device alike.
+    for each category in ["watchlist", "hiddenTitles"]
+        result = dispatcharrSyncCheckedWriteBody(syncWriteBodyFixture(), syncWriteBodyFixture(), [category])
+        check(not result.ok and result.reason = "envelope", "a " + category + " rebuild is refused outright: no sync rows of marks are written from this Roku")
+    end for
+    result = dispatcharrSyncCheckedWriteBody(syncWriteBodyFixture(), syncWriteBodyFixture(), ["profiles"])
+    check(result.reason <> "envelope", "a profiles rebuild passes that first gate, so the refusal above is about the category")
     m.syncWriteParser = invalid
     print "ALL TESTS PASSED"
 end sub

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="MediaPlayer" extends="Group">
+  <interface>
+    <field id="request" type="assocarray" onChange="openItem" />
+    <field id="closed" type="boolean" alwaysNotify="true" />
+    <field id="progress" type="assocarray" alwaysNotify="true" />
+    <function name="stopMedia" />
+    <function name="focusPlayer" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/source/TaskSupport.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerModel.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerKeys.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerStream.brs" />
+  <script type="text/brightscript" uri="pkg:/source/MediaServerWatch.brs" />
+  <script type="text/brightscript" uri="MediaServerPlayback.brs" />
+  <script type="text/brightscript" uri="MediaServerNodes.brs" />
+  <script type="text/brightscript" uri="MediaPlayer.brs" />
+  <children>
+    <Rectangle width="1920" height="1080" color="0x000000FF" />
+    <Video id="video" width="1920" height="1080" enableUI="true" />
+    <Group id="skip" translation="[1440,820]" visible="false" focusable="true">
+      <Rectangle width="360" height="72" color="0x1AC4D8FF" />
+      <Label width="360" height="72" horizAlign="center" vertAlign="center" text="Skip Intro  (OK)" font="font:MediumBoldSystemFont" color="0x06121EFF" />
+    </Group>
+    <Label id="note" translation="[460,60]" width="1000" height="90" wrap="true" horizAlign="center" font="font:MediumBoldSystemFont" color="0xFFB020FF" />
+    <Timer id="clock" duration="1" repeat="true" />
+    <Timer id="noteClock" duration="6" />
+  </children>
+</component>

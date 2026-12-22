@@ -1,0 +1,158 @@
+{
+ "MediaContainer": {
+  "size": 6,
+  "Metadata": [
+   {
+    "ratingKey": "101",
+    "type": "movie",
+    "title": "The Harbour Light",
+    "year": 2021,
+    "summary": "The Harbour Light is made-up test data.",
+    "thumb": "/library/metadata/101/thumb/1",
+    "duration": 7010000,
+    "addedAt": 1797236400,
+    "Guid": [
+     {
+      "id": "imdb://tt0000101"
+     },
+     {
+      "id": "tmdb://900101"
+     }
+    ],
+    "Media": [
+     {
+      "container": "mp4",
+      "videoCodec": "h264",
+      "audioCodec": "aac",
+      "Part": [
+       {
+        "key": "/library/parts/101/file.mp4",
+        "container": "mp4"
+       }
+      ]
+     }
+    ],
+    "viewCount": 1,
+    "lastViewedAt": 1797340800,
+    "audienceRating": 8.4
+   },
+   {
+    "ratingKey": "102",
+    "type": "movie",
+    "title": "Northern Static",
+    "year": 2023,
+    "summary": "Northern Static is made-up test data.",
+    "thumb": "/library/metadata/102/thumb/1",
+    "duration": 7020000,
+    "addedAt": 1797232800,
+    "Guid": [
+     {
+      "id": "imdb://tt0000102"
+     },
+     {
+      "id": "tmdb://900102"
+     }
+    ],
+    "Media": [
+     {
+      "container": "mp4",
+      "videoCodec": "h264",
+      "audioCodec": "aac",
+      "Part": [
+       {
+        "key": "/library/parts/102/file.mp4",
+        "container": "mp4"
+       }
+      ]
+     }
+    ],
+    "viewOffset": 1800000,
+    "lastViewedAt": 1797513600,
+    "rating": "7.1"
+   },
+   {
+    "ratingKey": "104",
+    "type": "movie",
+    "title": "Paper Planets",
+    "year": 2024,
+    "summary": "Paper Planets is made-up test data.",
+    "thumb": "/library/metadata/104/thumb/1",
+    "duration": 7040000,
+    "addedAt": 1797225600,
+    "Guid": [
+     {
+      "id": "imdb://tt0000104"
+     },
+     {
+      "id": "tmdb://900104"
+     }
+    ],
+    "Media": [
+     {
+      "container": "mkv",
+      "videoCodec": "hevc",
+      "audioCodec": "dts",
+      "Part": [
+       {
+        "key": "/library/parts/104/file.mkv"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "ratingKey": "105",
+    "type": "movie",
+    "title": "Last Train to Lakeside",
+    "year": 2018,
+    "summary": "Last Train to Lakeside is made-up test data.",
+    "thumb": "/library/metadata/105/thumb/1",
+    "duration": 7050000,
+    "addedAt": 1797222000,
+    "Guid": [
+     {
+      "id": "imdb://tt0000105"
+     },
+     {
+      "id": "tmdb://900105"
+     }
+    ],
+    "Media": [
+     {
+      "container": "mp4",
+      "videoCodec": "h264",
+      "audioCodec": "aac",
+      "Part": [
+       {
+        "key": "/library/parts/105/file.mp4",
+        "container": "mp4"
+       }
+      ]
+     }
+    ],
+    "Marker": [
+     {
+      "type": "credits",
+      "startTimeOffset": 5000000,
+      "endTimeOffset": 5100000
+     },
+     {
+      "type": "intro",
+      "startTimeOffset": 30000,
+      "endTimeOffset": 95000
+     }
+    ]
+   },
+   {
+    "ratingKey": "",
+    "type": "movie",
+    "title": "No Key"
+   },
+   {
+    "ratingKey": "900",
+    "type": "artist",
+    "title": "A Band"
+   }
+  ]
+ }
+}

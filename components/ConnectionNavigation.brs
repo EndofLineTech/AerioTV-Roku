@@ -618,6 +618,7 @@ sub completeDirectConnection(result as object, entry as object, xcUsername = "" 
         guideBase = m.baseUrl
     end if
     m.accountIdentity = connectionPreferenceIdentity(entry, result.accountId)
+    adoptProfileSignIn()
     m.accountPreferences = reconcileWatchHistory(accountPreferences(m.preferenceStore, m.accountIdentity), result.channels)
     m.accountPreferences = takePhoneSetupPreferences(m.accountPreferences, entry)
     m.phoneCommittedId = ""
