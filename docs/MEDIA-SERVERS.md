@@ -135,6 +135,10 @@ Rules for every reading call and parser:
   (`msPendingAdd`, `sendHeldFavorites`), unless the server saw the title since or 30 days passed
   (`msPendingStale`). Sending is slow, so the held list is read again before it is written
   (`msPendingSettle`): what another task held meanwhile stays. A mark that fails in a home with only Plex is not held; the page says so.
+- What was not sent goes when its sign-in ends or is replaced (`msLetGo`), held or on its way, and never
+  reaches the next person on that server. Whoever ends a sign-in uses `msSignOutChanges` on a fresh read. A
+  playback carries `msAccountsNow` as `who` with its reports, and they go only while `msStillSignedIn` agrees.
+  The same person signing in again starts clean too; a renewed Emby or Jellyfin sign-in keeps what is held.
 - The request server tries its home address first, for 2.5 seconds (`seerrBase`). A 403 can mean an ended
   session, so `seerrSessionGone` asks who is signed in before believing it.
 - Profiles share one sign-in unless one arrives through Dispatcharr Sync or the household keeps accounts

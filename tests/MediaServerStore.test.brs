@@ -5,6 +5,7 @@ sub main()
     readWriteTests()
     ownerTests()
     ownAccountTests()
+    whoTests()
     householdTests()
     promptTests()
     applyToAllTests()
@@ -131,6 +132,33 @@ sub ownAccountTests()
     tCheck(not msRegistrySection("AerioTVMedia." + msOwnerKey("alice")).exists("state"), "never for the one now in use")
     msStoreOwner("alice")
     tEqual(msOwnSection(), "AerioTVMedia." + msOwnerKey("alice"), "the screen's own thread follows the switch")
+end sub
+
+' Telling one person's sign-in from the next one's on the same server.
+sub whoTests()
+    tRegistryReset()
+    first = {plexToken: "a", serverId: "srv-1", emby: {id: "e1", userId: "u1", token: "t1"}}
+    who = msAccountsNow(first)
+    tCheck(msStillSignedIn(who, first, "Plex") and msStillSignedIn(who, first, "Emby") and msStillSignedIn(who, first, "Jellyfin"), "nothing changed")
+    tCheck(not msStillSignedIn(who, {plexToken: "b", serverId: "srv-1"}, "Plex"), "another Plex account")
+    tCheck(not msStillSignedIn(who, {plexToken: "a", serverId: "srv-2"}, "Plex"), "another Plex server has other titles")
+    tCheck(not msStillSignedIn(who, {}, "Emby"), "signed out")
+    tEqual(msSignedInAs({emby: {id: "e1", userId: "u1", token: "renewed"}}, "Emby"), msSignedInAs(first, "Emby"), "a renewed sign-in is the same person")
+    tCheck(msSignedInAs({emby: {id: "e1", userId: "u2"}}, "Emby") <> msSignedInAs(first, "Emby"), "another person on the same server")
+    store = {pendingReports: [{key: "7"}, {key: "emby-e1:7"}], pendingFavorites: [{key: "emby-e1:8"}]}
+    tEqual(msLetGo(store, "Plex"), {pendingReports: [{key: "emby-e1:7"}]}, "Plex's go, Emby's stay")
+    tEqual(msLetGo(store, "Emby"), {pendingReports: [{key: "7"}], pendingFavorites: []}, "Emby's reports and favorites go")
+    tEqual(msHeldOffKind(store.pendingReports, "Emby"), [{key: "7"}], "what is held for the others")
+    tEqual(msHeldFor(store.pendingReports, "Emby"), [{key: "emby-e1:7"}], "and for this one")
+    store.emby = {id: "e1", userId: "u1"}
+    tEqual(msOthersPart(store).pendingReports, [{key: "emby-e1:7"}], "a new Plex account leaves what waits for Emby")
+    ' Another Plex account that could not be taken, with a new person on Emby meanwhile.
+    before = {plexToken: "a", serverId: "s", emby: {id: "e1", userId: "u1"}, seerrKind: "Emby", seerrUrl: "http://r.test", pendingReports: [{key: "7"}, {key: "emby-e1:7"}]}
+    back = msPlexPutBack(before, {plexToken: "b", emby: {id: "e1", userId: "u2"}, pendingReports: [{key: "8"}, {key: "emby-e1:9"}]})
+    tEqual([back.plexToken, back.emby.userId, back.seerrUrl], ["a", "u2", ""], "Plex as before, Emby as now")
+    tEqual(back.pendingReports, [{key: "7"}, {key: "emby-e1:9"}], "each server's own updates")
+    tEqual(msOthersPart(before).seerrUrl, "http://r.test", "Emby's request server stays with it")
+    tEqual(msLetGo(store, "Jellyfin"), {}, "nothing to write when nothing is held")
 end sub
 
 sub householdTests()

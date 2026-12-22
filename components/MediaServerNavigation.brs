@@ -220,7 +220,7 @@ sub playlistPlexProgress(item as object, progress as object, identity as string,
     if item.kind <> "movie" and item.kind <> "episode" then return
     if m.plexPlay = invalid or m.plexPlay.identity <> identity
         store = msStoreRead()
-        m.plexPlay = {identity: identity, off: not msHasServer(store) or store.playlistWatch = false, target: invalid, marked: false, lastSent: 0, stopped: false}
+        m.plexPlay = {identity: identity, who: msAccountsNow(store), off: not msHasServer(store) or store.playlistWatch = false, target: invalid, marked: false, lastSent: 0, stopped: false}
         ' With Emby or Jellyfin set up the reports go one at a time, to every server that has the title.
         if msHasOther(store) then m.plexPlay.book = {}
     end if
@@ -267,7 +267,7 @@ function playlistOnServer(identity as string) as boolean
 end function
 
 sub sendPlaylistReport(item as object, state as string, position as integer, duration as integer)
-    request = {op: "playlistPlayed", state: state, identity: m.plexPlay.identity, target: m.plexPlay.target, kind: item.kind, tmdbId: textValue(item.tmdbId), title: textValue(item.title), year: textValue(item.year).toInt(), seriesTmdbId: textValue(item.seriesTmdbId), seriesTitle: textValue(item.seriesTitle), season: textValue(item.season).toInt(), episode: textValue(item.episode).toInt(), position: position, duration: duration}
+    request = {op: "playlistPlayed", who: m.plexPlay.who, state: state, identity: m.plexPlay.identity, target: m.plexPlay.target, kind: item.kind, tmdbId: textValue(item.tmdbId), title: textValue(item.title), year: textValue(item.year).toInt(), seriesTmdbId: textValue(item.seriesTmdbId), seriesTitle: textValue(item.seriesTitle), season: textValue(item.season).toInt(), episode: textValue(item.episode).toInt(), position: position, duration: duration}
     if m.plexPlay.book <> invalid
         tellInOrder(m.plexPlay.identity, state, position, request, m.plexPlay.book)
         return

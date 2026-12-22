@@ -125,24 +125,28 @@ end function
 
 ' Tells each copy one thing, at once. What a server did not take is held until it answers.
 function tellCopies(copies as object, states as object, position as integer) as object
+    who = reportsAs()
     lists = []
     for i = 0 to copies.count() - 1
-        lists.push(reportSteps(copies[i], states[i], position))
+        ' One made for an account that signed out since is not told as the next one.
+        if msStillSignedIn(who, m.store, msKeyLabel(copies[i].key)) then lists.push(reportSteps(copies[i], states[i], position)) else lists.push([])
     end for
     oks = sendGroups(copies, lists)
     ' Read now: sending may have been slow, and another report may have been held meanwhile.
-    m.store.pendingReports = msStoreRead().pendingReports
+    m.store = msStoreRead()
     held = msArray(m.store.pendingReports)
     changed = false
     reached = false
     for i = 0 to copies.count() - 1
         copy = copies[i]
-        if oks[i]
+        ' Signed out meanwhile: nothing is held for, or let go of, whoever is next.
+        same = msStillSignedIn(who, m.store, msKeyLabel(copy.key))
+        if oks[i] and same
             reached = true
             if msIsTaggedKey(copy.key) and (states[i] = "playing" or states[i] = "paused") then copy.started = true
             if states[i] = "stopped" then copy.started = false
         end if
-        if held.count() > 0 or not oks[i]
+        if same and (held.count() > 0 or not oks[i])
             kept = msPendingWithout(held, copyServer(copy.key), copy.key)
             if not oks[i]
                 report = {server: copyServer(copy.key), key: copy.key, position: position, duration: msNumber(copy.duration), watched: "", at: msNow()}
@@ -245,7 +249,7 @@ function opPlayReport(request as object) as object
             result.marked = true
         end if
     end if
-    if stopping and msTrue(copy.transcoding) then sendSteps([[endStream(copy)]])
+    if stopping and msTrue(copy.transcoding) and msStillSignedIn(reportsAs(), m.store, msKeyLabel(copy.key)) then sendSteps([[endStream(copy)]])
     return result
 end function
 

@@ -8,6 +8,8 @@ sub main()
     playingTests()
     otherCopyTests()
     heldTests()
+    signOutTests()
+    accountChangeTests()
     markTests()
     playlistTests()
     queueTests()
@@ -343,6 +345,189 @@ sub heldTests()
     tEqual(GetGlobalAA().tBatches, [2], "together")
 end sub
 
+' ---- Someone signs out, and the next person signs in to the same server ----
+
+function aloneStore(kind as string, person as string) as object
+    if kind = "Plex"
+        store = plexStore()
+        store.plexToken = "account-of-" + person
+        store.serverToken = "server-token-of-" + person
+        return store
+    end if
+    store = {clientId: "client-1"}
+    store[lcase(kind)] = {id: "8d3c", name: "Home", address: "http://" + lcase(kind) + ".test:8096", token: "token-of-" + person, userId: person, userName: person}
+    return store
+end function
+
+function titleOn(kind as string) as string
+    if kind = "Plex" then return "7"
+    return lcase(kind) + "-8d3c:101"
+end function
+
+sub nextPersonSignsIn()
+    kind = GetGlobalAA().tKind
+    msStoreWrite(msSignOutChanges(msStoreRead(), kind, 1))
+    msStoreWrite(aloneStore(kind, "next"))
+end sub
+
+function heldCount() as integer
+    return msArray(msStoreRead().pendingReports).count()
+end function
+
+sub signOutTests()
+    for each kind in ["Plex", "Emby", "Jellyfin"]
+        GetGlobalAA().tKind = kind
+        key = titleOn(kind)
+        copy = {key: key, duration: 6942, session: "abc", started: false, transcoding: false}
+        ' Held while the server was away.
+        resetTask(aloneStore(kind, "first"))
+        tellCopies([copy], ["stopped"], 900)
+        tEqual(heldCount(), 1, kind + ": held while its server is away")
+        nextPersonSignsIn()
+        tEqual(heldCount(), 0, kind + ": let go with the sign-in")
+        ' On its way during the sign-out.
+        for each state in ["stopped", "watched", "unwatched"]
+            resetTask(aloneStore(kind, "first"))
+            GetGlobalAA().tMeanwhile = nextPersonSignsIn
+            tellCopies([copy], [state], 900)
+            tEqual([tRequests().count() > 0, heldCount()], [true, 0], kind + ": " + state + " on its way is not held for the next person")
+        end for
+        ' One that got through does not let go of what the next person holds, nor send it as the last one.
+        resetTask(aloneStore(kind, "first"))
+        tRoute("*", "http", 200, {})
+        GetGlobalAA().tMeanwhile = nextPersonHolds
+        tellCopies([copy], ["watched"], 0)
+        tEqual([tRequests().count(), heldCount()], [1, 1], kind + ": the next person's own stays held")
+        ' Made before the sign-out, and its turn came after it.
+        resetTask(aloneStore(kind, "first"))
+        who = msAccountsNow(m.store)
+        nextPersonSignsIn()
+        tRoute("*", "http", 200, {})
+        runOp({op: "playReport", who: who, state: "stopped", position: 6900, copy: copy, others: []})
+        tEqual([tRequests().count(), heldCount()], [0, 0], kind + ": one that waited is not sent as the next person")
+        runOp({op: "playReport", who: msAccountsNow(msStoreRead()), state: "stopped", position: 900, copy: copy, others: []})
+        tCheck(tRequests().count() > 0, kind + ": the next person's own is")
+        ' The same person's renewed sign-in, or a server that was only away, keeps what is held.
+        resetTask(aloneStore(kind, "first"))
+        tellCopies([copy], ["stopped"], 900)
+        m.store = msStoreRead()
+        if kind <> "Plex"
+            account = msAccount(aloneStore(kind, "first"), kind)
+            account.token = "renewed"
+            keepEmby(account, kind)
+            tEqual(heldCount(), 1, kind + ": a renewed sign-in keeps it")
+            account.userId = "next"
+            keepEmby(account, kind)
+            tEqual(heldCount(), 0, kind + ": another person's does not")
+        end if
+    end for
+    ' A home with only Plex sends its own way.
+    GetGlobalAA().tKind = "Plex"
+    resetTask(aloneStore("Plex", "first"))
+    GetGlobalAA().tMeanwhile = nextPersonSignsIn
+    tCheck(not sendPlexReport({server: "srv-1", key: "7", position: 900, duration: 6942, watched: "", at: msNow(), state: "stopped"}), "not taken")
+    tEqual(heldCount(), 0, "and not held for the next person")
+    resetTask(aloneStore("Plex", "first"))
+    who = msAccountsNow(m.store)
+    nextPersonSignsIn()
+    tRoute("*", "http", 200, {})
+    runOp({op: "timeline", who: who, ratingKey: "7", state: "stopped", position: 9, duration: 90})
+    runOp({op: "playlistPlayed", who: who, target: {ratingKey: "7", duration: 6942}, state: "stopped", position: 900, duration: 6942})
+    tEqual([tRequests().count(), heldCount()], [0, 0], "nothing that waited goes to the next person")
+    resetTask(aloneStore("Plex", "first"))
+    tEqual(reportsAs(), msAccountsNow(m.store), "a request reports as who is signed in")
+    m.who = who
+    tEqual(reportsAs(), who, "unless it was made for someone")
+    m.who = invalid
+    ' The other server's stay.
+    resetTask(bothStore())
+    tellCopies([plexCopy(), embyCopy()], ["stopped", "stopped"], 900)
+    msStoreWrite(msSignOutChanges(msStoreRead(), "Plex", 0))
+    held = msStoreRead().pendingReports
+    tEqual([held.count(), held[0].key], [1, "emby-8d3c:101"], "signing out of Plex leaves Emby's")
+end sub
+
+sub nextPersonHolds()
+    nextPersonSignsIn()
+    kind = GetGlobalAA().tKind
+    server = "srv-1"
+    if kind <> "Plex" then server = lcase(kind) + "-8d3c"
+    msStoreWrite({pendingReports: [{server: server, key: titleOn(kind), position: 5, duration: 6942, watched: "", at: msNow()}]})
+end sub
+
+sub accountChangeTests()
+    held = [{server: "srv-1", key: "7", position: 5, duration: 6942, watched: "", at: msNow()}]
+    ' Another Plex account signed in to over this one.
+    store = plexStore()
+    store.pendingReports = held
+    resetTask(store)
+    tRoute("GET", "/api/v2/pins/", 200, {authToken: "another-account"})
+    tRoute("GET", "/api/v2/user", 200, {username: "next"})
+    opPinCheck({pin: {id: "1", code: "abcd"}})
+    tEqual(heldCount(), 0, "another Plex account starts with nothing held")
+    ' The server list asked for as the last person is not kept for the next.
+    resetTask(aloneStore("Plex", "first"))
+    GetGlobalAA().tKind = "Plex"
+    GetGlobalAA().tAnswering = {"http://plex.test:32400": true}
+    tRoute("GET", "/api/v2/resources", 200, [{name: "Basement", clientIdentifier: "srv-1", provides: "server", owned: true, accessToken: "server-token-of-first", connections: [{uri: "http://plex.test:32400", local: true, relay: false}]}])
+    GetGlobalAA().tMeanwhile = nextPersonSignsIn
+    tCheck(not opPlexServers().ok, "the account changed while Plex answered")
+    tEqual(msStoreRead().serverToken, "server-token-of-next", "the next person's server sign-in is theirs")
+    ' A sign-in from another device, and a sign-out here while Plex answered: the sign-out stands.
+    resetTask(aloneStore("Plex", "first"))
+    msStoreOwner("bob")
+    msStoreOwnAccount(aloneStore("Plex", "first"))
+    m.store = msStoreRead()
+    GetGlobalAA().tMeanwhile = nextPersonSignsIn
+    adoptPlex({removed: false, token: "from-elsewhere", name: "x", serverId: "srv-1", changedAt: 1766000000000&, seerrUrl: ""}, {})
+    tEqual(msStoreRead().plexToken, "account-of-next", "the last person's sign-in does not come back")
+    ' Someone else signs in to Emby while Plex answers, and Plex cannot be reached.
+    resetTask(aloneStore("Plex", "first"))
+    msStoreOwner("bob")
+    both = aloneStore("Plex", "first")
+    both.emby = msMap(aloneStore("Emby", "first").emby)
+    msStoreOwnAccount(both)
+    m.store = msStoreRead()
+    GetGlobalAA().tMeanwhile = nextPersonOnEmby
+    tCheck(not adoptPlex({removed: false, token: "from-elsewhere", name: "x", serverId: "srv-1", changedAt: 1766000000000&, seerrUrl: ""}, {}), "not taken")
+    tEqual([msStoreRead().plexToken, msStoreRead().emby.userId], ["account-of-first", "someone-new"], "Plex as before, the next person on Emby")
+    ' The same account with news keeps what waits for its server; another account does not.
+    for each token in ["account-of-first", "someone-else"]
+        resetTask(aloneStore("Plex", "first"))
+        msStoreOwner("bob")
+        store = aloneStore("Plex", "first")
+        store.pendingReports = held
+        msStoreOwnAccount(store)
+        m.store = msStoreRead()
+        tRoute("GET", "/api/v2/resources", 200, [{name: "Basement", clientIdentifier: "srv-1", provides: "server", owned: true, accessToken: "t", connections: [{uri: "http://plex.test:32400", local: true, relay: false}]}])
+        GetGlobalAA().tAnswering = {"http://plex.test:32400": true}
+        tCheck(adoptPlex({removed: false, token: token, name: "x", serverId: "srv-1", changedAt: 1766000000000&, seerrUrl: ""}, {}), "taken")
+        kept = 0
+        if token = "account-of-first" then kept = 1
+        tEqual(heldCount(), kept, "held after news of " + token)
+    end for
+    msStoreOwner("")
+    ' A favorite on its way during the sign-out.
+    resetTask(aloneStore("Emby", "first"))
+    GetGlobalAA().tKind = "Emby"
+    GetGlobalAA().tMeanwhile = nextPersonSignsIn
+    opEmbyWatch({on: true, title: "Arrival", kind: "movie", key: "emby-8d3c:101"})
+    tEqual([tRequests("/FavoriteItems/").count() > 0, msArray(msStoreRead().pendingFavorites).count()], [true, 0], "a favorite is not held for the next person")
+    ' A report of a profile no longer in use goes to its own account.
+    resetTask(aloneStore("Emby", "shared"))
+    msStoreOwner("bob")
+    msStoreOwnAccount(aloneStore("Emby", "bob"))
+    who = msAccountsNow(msStoreRead())
+    msStoreOwner("alice")
+    runOp({op: "playReport", who: who, state: "stopped", position: 900, copy: embyCopy(), others: []})
+    ' On the screen's own thread, where Alice is in use.
+    msStoreOwner("alice")
+    tEqual(heldCount(), 0, "nothing is held for the profile now in use")
+    msStoreOwner("bob")
+    tEqual(heldCount(), 1, "it waits for the one that watched")
+    msStoreOwner("")
+end sub
+
 ' ---- Marks ----
 
 sub markTests()
@@ -444,4 +629,12 @@ sub queueTests()
     tEqual(fieldOf(waiting, "state"), ["stopped", "playing"], "the next title waits for that stop")
     msReportAdd(waiting, {play: 2, state: "paused", position: 2})
     tEqual(fieldOf(waiting, "position"), [25, 2], "and keeps only its own newest")
+end sub
+
+' The next person signs in to Emby alone.
+sub nextPersonOnEmby()
+    store = msStoreRead()
+    account = msMap(store.emby)
+    account.userId = "someone-new"
+    msStoreWrite({emby: account})
 end sub

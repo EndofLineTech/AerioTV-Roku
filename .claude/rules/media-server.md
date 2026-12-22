@@ -38,6 +38,8 @@ change with the media-server-change skill, and any fault with the media-server-d
 - One title page in the hub for every title, server-only ones too. Do not add another.
 - One episode and one place for a title everywhere: use `placeButtons`, `msStartAt` and `msShowNext`, never
   a pick of your own. Reports to Emby and Jellyfin go through `tellInOrder`.
+- A watch update belongs to the sign-in it was made with. Code that ends or replaces a sign-in also writes
+  `msLetGo`, and code that holds an update after a request checks `msStillSignedIn` first.
 - Tokens go in headers, never in an address, key or log line. Plex art addresses are the one exception
   and are never printed. A password is sent once and never stored.
 - The playlist's API key goes only to the playlist's own host.

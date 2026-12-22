@@ -107,12 +107,16 @@ function opEmbyWatch(request as object) as object
         end if
     end for
     ok = lists.count() > 0
+    who = reportsAs()
     sent = sendSteps(lists)
-    m.store.pendingFavorites = msStoreRead().pendingFavorites
+    m.store = msStoreRead()
     held = msArray(m.store.pendingFavorites)
     for i = 0 to sent.count() - 1
         ' What a server did not take is sent again before its favorites are next shown.
-        if sent[i] then held = msPendingWithout(held, changes[i].server, changes[i].key) else held = msPendingAdd(held, changes[i])
+        ' Signed out meanwhile, it is not the next person's.
+        if msStillSignedIn(who, m.store, msKeyLabel(changes[i].key))
+            if sent[i] then held = msPendingWithout(held, changes[i].server, changes[i].key) else held = msPendingAdd(held, changes[i])
+        end if
         if not sent[i] then ok = false
     end for
     if held.count() > 0 or msArray(m.store.pendingFavorites).count() > 0 then m.store = msStoreWrite({pendingFavorites: held})
@@ -345,7 +349,12 @@ function adoptEmby(part as dynamic, setup as object, kind = "Emby" as string) as
         changes = {}
         changes[lcase(kind)] = part.account
         changes[lcase(kind) + "At"] = part.changedAt
-        if own or embyIsShared() then m.store = msStoreWrite(changes) else m.store = msStoreOwnAccount(changes)
+        if own or embyIsShared()
+            if msSignedInAs(m.store, kind) <> msSignedInAs(changes, kind) then changes.append(msLetGo(m.store, kind))
+            m.store = msStoreWrite(changes)
+        else
+            m.store = msStoreOwnAccount(changes)
+        end if
         ' The household's request server, when it is signed in to with this account.
         if msText(setup.seerrKind) = kind and msText(setup.seerrUrl) <> "" and not msHasSeerr(m.store) then m.store = msStoreWrite({seerrUrl: setup.seerrUrl, seerrKind: kind})
     end if

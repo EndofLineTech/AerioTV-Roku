@@ -43,6 +43,8 @@ fault that was there before the diff as such.
 - One server or one copy assumed; a kind named where a loop belongs; a key built or cut by hand.
 - "No answer" taken for "has none": a key cleared, row emptied, library called empty, sign-in dropped.
 - Reads made one after another, or each waiting out its own time limit. A failure nobody is told of.
+- An update that fails while one person signs out and the next signs in to the same server, then held or sent
+  as the next person.
 - Signing out of one server touching another's titles, held reports or the request server.
 
 **Watch state**

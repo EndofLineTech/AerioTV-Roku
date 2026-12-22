@@ -218,11 +218,95 @@ function msOthersPart(store as object) as object
         end for
     end for
     if out.count() > 0 and msSeerrKind(store) <> "Plex"
-        for each name in ["seerrUrl", "seerrCookie", "seerrLocal", "seerrKind"]
-            if store[name] <> invalid then out[name] = store[name]
-        end for
+        if store.seerrUrl <> invalid then out.seerrUrl = store.seerrUrl
+        if store.seerrCookie <> invalid then out.seerrCookie = store.seerrCookie
+        if store.seerrLocal <> invalid then out.seerrLocal = store.seerrLocal
+        if store.seerrKind <> invalid then out.seerrKind = store.seerrKind
     end if
+    ' What waits for a server that is away still waits for it.
+    reports = msHeldOffKind(store.pendingReports, "Plex")
+    if reports.count() > 0 then out.pendingReports = reports
+    favorites = msHeldOffKind(store.pendingFavorites, "Plex")
+    if favorites.count() > 0 then out.pendingFavorites = favorites
     return out
+end function
+
+' A store put back after another Plex account could not be taken: Plex's part as it was before, and the
+' other servers' as it is now, so a sign-out or a sign-in made meanwhile stands.
+function msPlexPutBack(before as object, now as object) as object
+    out = {}
+    out.append(before)
+    for each kind in msOtherKinds()
+        for each name in [lcase(kind), lcase(kind) + "At", lcase(kind) + "Hidden"]
+            out.delete(name)
+        end for
+    end for
+    if msSeerrKind(before) <> "Plex"
+        out.seerrUrl = ""
+        out.seerrCookie = ""
+        out.seerrLocal = invalid
+        out.seerrKind = invalid
+    end if
+    others = msOthersPart(now)
+    out.append(others)
+    out.pendingReports = msHeldFor(before.pendingReports, "Plex")
+    out.pendingReports.append(msArray(others.pendingReports))
+    out.pendingFavorites = msHeldFor(before.pendingFavorites, "Plex")
+    out.pendingFavorites.append(msArray(others.pendingFavorites))
+    return out
+end function
+
+' Whose sign-in to one kind of server this is. For telling two apart in memory only: Plex's holds its
+' token, so it is never stored or printed. A renewed Emby or Jellyfin sign-in is still the same person's.
+function msSignedInAs(store as object, kind as string) as string
+    if kind = "Plex" then return msText(store.plexToken) + "|" + msText(store.serverId)
+    account = msAccount(store, kind)
+    return msText(account.id) + "|" + msText(account.userId)
+end function
+
+' Everyone signed in now, and for which profile. A playback keeps it and sends it with its reports, so
+' one whose turn comes after a sign-out is never told as the next person.
+function msAccountsNow(store as object) as object
+    who = {owner: msOwnSection(), plex: msSignedInAs(store, "Plex")}
+    for each kind in msOtherKinds()
+        who[lcase(kind)] = msSignedInAs(store, kind)
+    end for
+    return who
+end function
+
+function msStillSignedIn(who as object, store as object, kind as string) as boolean
+    return msText(who[lcase(kind)]) = msSignedInAs(store, kind)
+end function
+
+' The changes that let go of what was not sent for a sign-in that ends or is replaced. The next person
+' can sign in to the same server, where its titles have the same keys.
+function msLetGo(store as object, kind as string) as object
+    ' Named with a dot, not by text in brackets: a Roku stores these names in lower case, and only the
+    ' dot finds them again. The test interpreter finds both.
+    out = {}
+    reports = msHeldOffKind(store.pendingReports, kind)
+    if reports.count() <> msArray(store.pendingReports).count() then out.pendingReports = reports
+    favorites = msHeldOffKind(store.pendingFavorites, kind)
+    if favorites.count() <> msArray(store.pendingFavorites).count() then out.pendingFavorites = favorites
+    return out
+end function
+
+' What is held for one kind of server.
+function msHeldFor(list as dynamic, kind as string) as object
+    out = []
+    for each entry in msArray(list)
+        if msKeyLabel(msText(msMap(entry).key)) = kind then out.push(entry)
+    end for
+    return out
+end function
+
+' What is held for the other kinds of server.
+function msHeldOffKind(list as dynamic, kind as string) as object
+    kept = []
+    for each entry in msArray(list)
+        if msKeyLabel(msText(msMap(entry).key)) <> kind then kept.push(entry)
+    end for
+    return kept
 end function
 
 function msNoSeerr() as object
@@ -242,20 +326,11 @@ function msSignOutChanges(store as object, kind as string, nowMs as dynamic) as 
         for each other in msOthersOn(store)
             if other <> kind then last = false
         end for
-        held = []
-        for each report in msArray(store.pendingReports)
-            if msKeyLabel(msText(msMap(report).key)) <> kind then held.push(report)
-        end for
-        if held.count() <> msArray(store.pendingReports).count() then out.pendingReports = held
-        favorites = []
-        for each change in msArray(store.pendingFavorites)
-            if msKeyLabel(msText(msMap(change).key)) <> kind then favorites.push(change)
-        end for
-        if favorites.count() <> msArray(store.pendingFavorites).count() then out.pendingFavorites = favorites
     else
         out = {plexToken: "", plexUser: "", serverId: "", serverName: "", serverUri: "", serverToken: "", serverRoute: ""}
         last = not msHasOther(store)
     end if
+    out.append(msLetGo(store, kind))
     if msSeerrKind(store) = kind then out.append(msNoSeerr())
     if last
         out.watchlist = []

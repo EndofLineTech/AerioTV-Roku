@@ -1145,7 +1145,7 @@ sub onSetting(id as string)
         m.homeRows = {}
         showSettings()
     else if id = "signout"
-        msStoreWrite(msSignOutChanges(m.store, "Plex", 0))
+        msStoreWrite(msSignOutChanges(msStoreRead(), "Plex", 0))
         m.homeRows = {}
         m.libraries = {}
         m.settingSections = invalid

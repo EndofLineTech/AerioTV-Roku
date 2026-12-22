@@ -185,6 +185,8 @@ sub keepEmby(account as object, kind = "Emby" as string)
     changes = {}
     changes[lcase(kind)] = account
     changes[lcase(kind) + "At"] = msTime(msNow()) * 1000
+    before = msStoreRead()
+    if msSignedInAs(before, kind) <> msSignedInAs(changes, kind) then changes.append(msLetGo(before, kind))
     m.store = msStoreWrite(changes)
     print "AerioTV media: "; lcase(kind); " server by "; msEmbyRoute(account.address)
 end sub

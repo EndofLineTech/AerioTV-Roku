@@ -134,7 +134,7 @@ sub tellServers(state as string)
     end if
     m.reporter = CreateObject("roSGNode", "MediaServerTask")
     tagTaskForCurrentUser(m.reporter)
-    m.reporter.request = {op: "timeline", ratingKey: m.source.item.ratingKey, state: state, position: m.lastPosition, duration: m.source.item.duration}
+    m.reporter.request = {op: "timeline", who: m.source.who, ratingKey: m.source.item.ratingKey, state: state, position: m.lastPosition, duration: m.source.item.duration}
     m.reporter.control = "RUN"
 end sub
 

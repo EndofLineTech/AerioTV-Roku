@@ -38,6 +38,12 @@ function msHttp(method as string, url as string, headers as object, body = "" as
     sent = {}
     sent.append(headers)
     g.tRequests.push({method: method, url: url, headers: sent, body: body, timeoutMs: timeoutMs})
+    ' What happens on the screen while this request is on its way, once.
+    if g.tMeanwhile <> invalid
+        meanwhile = g.tMeanwhile
+        g.tMeanwhile = invalid
+        meanwhile()
+    end if
     for each route in g.tRoutes
         if route.times <> 0 and (route.method = "*" or route.method = method) and instr(1, url, route.fragment) > 0
             if route.times > 0 then route.times = route.times - 1

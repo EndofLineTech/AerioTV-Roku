@@ -8,7 +8,14 @@ end sub
 sub runMediaRequest()
     request = m.top.request
     msPinOwner()
+    ' A report made for a profile or account keeps to it, whoever is in use by its turn.
+    m.who = invalid
+    if type(request.who) = "roAssociativeArray"
+        m.who = request.who
+        m.msOwnerPin = {section: msText(request.who.owner)}
+    end if
     m.store = msStoreRead()
+    if m.who = invalid then m.who = msAccountsNow(m.store)
     if m.store.clientId = "" then m.store = msStoreWrite({clientId: CreateObject("roDeviceInfo").getRandomUUID()})
     m.ahead = invalid
     m.silent = invalid
@@ -57,6 +64,7 @@ sub runMediaRequest()
     if op = "playlistCopy" then result = opPlaylistCopy(request)
     if op = "playlistPlexState" then result = opPlaylistPlexState(request)
     if op = "browseArt" then result = opBrowseArt(request)
+    m.who = invalid
     result.op = op
     if request.token <> invalid then result.token = request.token
     if not m.top.cancelRequested then m.top.result = result
@@ -218,7 +226,14 @@ function opPinCheck(request as object) as object
     if token = "" then return {ok: false, message: ""}
     user = msHttp("GET", "https://plex.tv/api/v2/user", plexHeaders(token))
     name = msText(msMap(user.data).username)
-    m.store = msStoreWrite({plexToken: token, plexUser: name})
+    changes = {plexToken: token, plexUser: name}
+    before = msStoreRead()
+    if before.plexToken <> token
+        ' The last account's server goes too: its token is not this person's.
+        changes.append({serverId: "", serverName: "", serverUri: "", serverToken: "", serverRoute: ""})
+        changes.append(msLetGo(before, "Plex"))
+    end if
+    m.store = msStoreWrite(changes)
     return {ok: true, user: name}
 end function
 
@@ -239,6 +254,10 @@ function opPlexServers(wanted = "" as string, only = false as boolean) as object
     picked = probeAll(ordered, 6000)
     if picked < 0 then return {ok: false, message: "No Plex server answered."}
     server = ordered[picked].server
+    ' Signed out, or in as someone else, while Plex answered: this server's token is the last person's.
+    before = msStoreRead()
+    if before.plexToken <> m.store.plexToken then return {ok: false, message: "Plex could not be reached."}
+    if before.serverId <> "" and before.serverId <> server.id then msStoreWrite(msLetGo(before, "Plex"))
     m.store = msStoreWrite({serverId: server.id, serverName: server.name, serverUri: ordered[picked].uri, serverToken: server.token, serverRoute: msRouteLabel(ordered[picked])})
     print "AerioTV media: plex server "; server.name; " by "; msRouteLabel(ordered[picked])
     return {ok: true, name: server.name}
@@ -296,13 +315,15 @@ end function
 ' Takes the profile's Plex sign-in when it is news. The other servers', beside it, are kept.
 function adoptPlex(part as dynamic, setup as object) as boolean
     if part = invalid then return false
+    ' Read now: someone may have signed out, or in, while Dispatcharr answered.
+    m.store = msStoreRead()
     ' Epoch milliseconds: read long, so the comparison cannot wrap at 32 bits.
     ownAt = invalid
     if msStoreSection() = msOwnSection() then ownAt = msTime(m.store.accountAt)
     if not profilePlexIsNews(part, ownAt) then return false
     if part.removed
         if msHasOther(m.store)
-            changes = msSignOutChanges(m.store, "Plex", 0)
+            changes = msSignOutChanges(msStoreRead(), "Plex", 0)
             changes.accountAt = part.changedAt
             m.store = msStoreWrite(changes)
         else
@@ -314,11 +335,22 @@ function adoptPlex(part as dynamic, setup as object) as boolean
     before = m.store
     account = {plexToken: part.token, plexUser: part.name, accountAt: part.changedAt}
     if previous = msOwnSection() or embyIsShared() then account.append(msOthersPart(m.store))
+    if part.token = before.plexToken
+        ' The same account with news: its server and what waits for it stay.
+        account.append({serverId: before.serverId, serverName: before.serverName, serverUri: before.serverUri, serverToken: before.serverToken})
+        account.pendingReports = msArray(before.pendingReports)
+    end if
     m.store = msStoreOwnAccount(account)
     servers = opPlexServers(part.serverId)
     if not servers.ok
+        ' Signed out, or in as someone else, while Plex answered: that stands.
+        now = msStoreRead()
+        if now.plexToken <> part.token
+            m.store = now
+            return false
+        end if
         ' Left for the next time, so it is not marked as taken without a server.
-        if previous = msOwnSection() then msStoreOwnAccount(before) else msStoreDropOwnAccount()
+        if previous = msOwnSection() then msStoreOwnAccount(msPlexPutBack(before, now)) else msStoreDropOwnAccount()
         m.store = msStoreRead()
         return false
     end if
@@ -1578,16 +1610,22 @@ end function
 
 ' The file to play, with its intro marker.
 function opItem(request as object) as object
-    if msIsTaggedKey(request.ratingKey) then return embyPlayItem(request.ratingKey)
+    who = msAccountsNow(m.store)
+    if msIsTaggedKey(request.ratingKey)
+        result = embyPlayItem(request.ratingKey)
+        result.who = who
+        return result
+    end if
     found = msPlexItems(plexGet("/library/metadata/" + request.ratingKey + "?includeMarkers=1"))
     if found.count() = 0 then return {ok: false, message: "Plex would not play this title. Check that this account can watch it on this server."}
-    result = {ok: true, item: found[0], uri: m.store.serverUri, serverToken: m.store.serverToken, clientId: m.store.clientId}
+    result = {ok: true, item: found[0], uri: m.store.serverUri, serverToken: m.store.serverToken, clientId: m.store.clientId, who: who}
     ' With another server set up too, its copy is kept up to date as this one plays.
     if msHasOther(m.store) then result.session = msPlaySession()
     return result
 end function
 
 function opTimeline(request as object) as object
+    if type(request.who) = "roAssociativeArray" and not msStillSignedIn(request.who, m.store, "Plex") then return {ok: false}
     key = msEncode(request.ratingKey)
     path = "/:/timeline?ratingKey=" + key + "&key=" + msEncode("/library/metadata/" + request.ratingKey) + "&identifier=com.plexapp.plugins.library&state=" + request.state + "&time=" + request.position.toStr() + "000&duration=" + request.duration.toStr() + "000"
     response = msHttp("GET", m.store.serverUri + path, plexHeaders(m.store.serverToken), "", 8000)
@@ -1657,12 +1695,22 @@ function msNow() as integer
     return CreateObject("roDateTime").asSeconds()
 end function
 
+' Whose reports this request sends: the accounts it was made for.
+function reportsAs() as object
+    if m.who <> invalid then return m.who
+    return msAccountsNow(m.store)
+end function
+
 ' Sends one report; if Plex does not take it, holds it for later. Once Plex answers again, sends
 ' what was held.
 function sendPlexReport(report as object) as boolean
+    who = reportsAs()
+    if not msStillSignedIn(who, m.store, "Plex") then return false
     ok = deliverPlexReport(report, msText(report.state))
     ' Read now: sending may have been slow, and another report may have been held meanwhile.
-    m.store.pendingReports = msStoreRead().pendingReports
+    m.store = msStoreRead()
+    ' Signed out meanwhile: nothing is held for, or let go of, whoever is next.
+    if not msStillSignedIn(who, m.store, "Plex") then return ok
     held = msArray(m.store.pendingReports)
     if not ok
         print "AerioTV media: watch state not sent to Plex; kept for later"

@@ -44,5 +44,5 @@ end sub
 
 ' What the player keeps for a title it opened, from opItem's answer.
 function playbackBook(source as object) as object
-    return {copy: {key: source.item.ratingKey, duration: source.item.duration, session: source.session, started: false, transcoding: false}, item: source.item, marked: false}
+    return {copy: {key: source.item.ratingKey, duration: source.item.duration, session: source.session, started: false, transcoding: false}, item: source.item, marked: false, who: source.who}
 end function
