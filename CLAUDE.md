@@ -24,3 +24,5 @@ the mandatory push workflow). It is imported here so the two cannot drift:
 - Packaged or synthetic media proves on-device behavior only, not live provider
   integration. Report each acceptance criterion as passed, failed, blocked or
   not run, and keep a bead open until its own criteria are met.
+- Playback, guide, sync or data work: the rules in `.claude/rules/` load with the files. Skills:
+  `verify` before a commit, `playback-debugging`, `guide-debugging`, and `sync-change` for synced data.
