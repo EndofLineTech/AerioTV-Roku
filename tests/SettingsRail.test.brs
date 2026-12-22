@@ -52,7 +52,7 @@ sub main()
     m.railSelected = 0
     m.railIndex = 8
     refreshSettingsRailModel({userRole: "child"})
-    if m.railItems.count() <> 5 or m.railIndex <> 0 or m.railSelected <> 0 then stop
+    if m.railItems.count() <> 6 or m.railItems[0].page <> "search" or m.railIndex <> 0 or m.railSelected <> 0 then stop
     m.railItems = settingsHubEntries("", {profilesBaseline: true, movies: "allowed", dvr: "manage"})
     while m.railCells.count() < 9
         m.railCells.push({fill: {translation: [98, 213 + m.railCells.count() * 78]}, icon: {}, label: {font: {size: 24}, localBoundingRect: function() as object

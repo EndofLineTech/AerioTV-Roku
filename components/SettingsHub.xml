@@ -9,6 +9,7 @@
     <function name="selectSetting" />
     <function name="selectSettingsCategory" />
     <function name="openProfilesPage" />
+    <function name="recommendationsApplied" />
   </interface>
   <script type="text/brightscript" uri="pkg:/source/DispatcharrModel.brs" />
   <script type="text/brightscript" uri="pkg:/source/SceneUi.brs" />
@@ -19,6 +20,9 @@
   <script type="text/brightscript" uri="pkg:/source/GuideDayOptions.brs" />
   <script type="text/brightscript" uri="pkg:/source/GuideLogoSize.brs" />
   <script type="text/brightscript" uri="pkg:/source/TaskSupport.brs" />
+  <script type="text/brightscript" uri="pkg:/source/DeviceRecommendations.brs" />
+  <script type="text/brightscript" uri="pkg:/source/DeviceProfile.brs" />
+  <script type="text/brightscript" uri="pkg:/source/SettingsSearch.brs" />
   <script type="text/brightscript" uri="SettingsHub.brs" />
   <script type="text/brightscript" uri="SettingsRail.brs" />
   <children>
@@ -28,6 +32,7 @@
     <Label id="heading" translation="[584,120]" width="1204" height="54" font="font:MediumBoldSystemFont" />
     <Label id="note" translation="[584,184]" width="1204" height="80" wrap="true" color="0x9EB5C9FF" font="font:SmallSystemFont" />
     <AerioPillList id="list" translation="[584,294]" itemSize="[1204,68]" numRows="8" itemSpacing="[0,8]" clippingRect="[0,0,1204,608]" focusBitmapBlendColor="0x365163FF" focusedColor="0xFFFFFFFF" color="0xE8F3FAFF" />
+    <Label id="detailReason" translation="[584,800]" width="1204" height="120" wrap="true" maxLines="3" visible="false" color="0x9EB5C9FF" font="font:SmallSystemFont" />
     <RemoteHints id="footer" translation="[96,974]" width="1728" height="40" fontSize="20" text="Up / Down  Select     OK / Right  Open     Left / Back  Previous pane" />
   </children>
 </component>

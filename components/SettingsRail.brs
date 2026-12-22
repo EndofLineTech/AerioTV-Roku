@@ -1,9 +1,10 @@
 sub buildSettingsRail()
-    m.railItems = settingsHubEntries("", invalid)
+    m.railItems = settingsRailEntries(invalid)
     m.railCells = []
-    ' Reserve cells for every capability-gated category. Refresh their text
-    ' and visibility on render rather than growing the SceneGraph each visit.
-    for i = 0 to 8
+    ' Reserve cells for every capability-gated category plus Search and
+    ' Recommended. Refresh their text, position and visibility on render
+    ' rather than growing the SceneGraph each visit.
+    for i = 0 to 10
         y = 211 + i * 78
         fill = uiSurface(m.top, 98, y + 2, 408, 70, 35, "0x00000000")
         icon = m.top.createChild("Poster")
@@ -19,7 +20,7 @@ sub buildSettingsRail()
 end sub
 
 sub refreshSettingsRailModel(model as dynamic)
-    nextItems = settingsHubEntries("", model)
+    nextItems = settingsRailEntries(model)
     if FormatJson(nextItems) = FormatJson(m.railItems) then return
     m.railItems = nextItems
     m.railIndex = 0
@@ -35,23 +36,30 @@ sub drawSettingsRail()
         if m.focusRegion = "detail" then tint = "0x365163FF"
         uiSetColor(m.list, tint, "focusBitmapBlendColor")
     end if
+    railCount = 0
+    if m.railItems <> invalid then railCount = m.railItems.count()
+    layout = settingsRailLayout(railCount)
     for i = 0 to m.railCells.count() - 1
         cell = m.railCells[i]
-        visible = i < m.railItems.count()
+        visible = i < railCount
         cell.fill.visible = visible
         cell.icon.visible = visible
         cell.label.visible = visible
         if visible
             item = m.railItems[i]
-            icons = {connection: "channels", live: "live", player: "play", movies: "vod", dvr: "recent", appearance: "categories", general: "settings", remote: "options", about: "settings"}
+            icons = {search: "categories", connection: "channels", live: "live", player: "play", movies: "vod", dvr: "recent", appearance: "categories", general: "settings", recommended: "continue", remote: "options", about: "settings"}
             icon = "settings"
             if icons.doesExist(item.page) then icon = icons[item.page]
             cell.icon.uri = "pkg:/images/ui-icon-" + icon + ".png"
             cell.label.text = item.title
             cell.label.width = 0
-            content = uiPillContent(408, 70, cell.label.localBoundingRect().width, 24)
-            cell.icon.translation = [98 + content.iconX, cell.fill.translation[1] + content.iconY]
-            uiCenterLabel(cell.label, 98 + content.textX, cell.fill.translation[1], content.textWidth, 70)
+            y = layout.top + i * layout.pitch
+            cell.fill.translation = [98, y]
+            cell.fill.height = layout.height
+            cell.fill.radius = layout.height / 2
+            content = uiPillContent(408, layout.height, cell.label.localBoundingRect().width, 24)
+            cell.icon.translation = [98 + content.iconX, y + content.iconY]
+            uiCenterLabel(cell.label, 98 + content.textX, y, content.textWidth, layout.height)
             style = uiControlStyle("row", i = m.railSelected, m.focusRegion = "rail" and i = m.railIndex, true, false)
             uiSetColor(cell.fill, style.fill)
             uiSetColor(cell.icon, style.ink, "blendColor")
@@ -59,6 +67,17 @@ sub drawSettingsRail()
         end if
     end for
 end sub
+
+' Up to nine categories keep the original 78px pitch; longer rails (Search
+' and Recommended with every capability) compress to stay above the footer.
+function settingsRailLayout(count as integer) as object
+    layout = {top: 213, pitch: 78, height: 70}
+    if count > 9
+        layout.pitch = 752 \ count
+        layout.height = layout.pitch - 8
+    end if
+    return layout
+end function
 
 sub focusSettingsRail()
     m.focusRegion = "rail"
