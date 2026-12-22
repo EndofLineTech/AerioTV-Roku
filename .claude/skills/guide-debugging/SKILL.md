@@ -18,7 +18,7 @@ First find the layer: lineup, mapping, window load, cache or drawing. Prove it w
 |---|---|
 | Dispatcharr | The channel `uuid`, else the key of its assigned guide entry, else its tvg-id (`guideMappingKey`) |
 | Dispatcharr with its own XMLTV address | The channel number first; tvg-id only when there is no number (`externalGuideKey`) |
-| M3U, Xtream | tvg-id, exactly as written |
+| M3U, Xtream | tvg-id, same case and spaces. Entities in the feed's id are decoded first; the encoded form is accepted too |
 
 The guide loads one three-hour window at a time (`requestedWindows`): what is on screen, then the next one
 over. `GuideTask` keeps only rows whose key is in `allowedKeys`. Channels are drawn before any program
@@ -29,7 +29,7 @@ arrives.
 |---|---|---|---|
 | All rows empty, "No guide information" | Keys do not match, so every row was dropped at load | `loadMappings`, `onMappingsLoaded`, `allowedKeys` | GuideMappingFallback, GuideTaskCache |
 | One channel empty | No guide assigned; tvg-id differs in case or by a space | `guideMappingKey`, `guideChannelKey` | GuideMappingFallback |
-| XMLTV rows empty | Time without a zone; single-quoted or encoded channel id; raw gzip file | `xmltvEpoch`, `xmltvHeaderAttribute`, `xmltvFileEncoding` | XmltvModel, one line of the feed |
+| XMLTV rows empty | Time without a zone; single-quoted channel id; raw gzip file | `xmltvEpoch`, `xmltvHeaderAttribute`, `xmltvFileEncoding` | XmltvModel, one line of the feed |
 | Programs of another channel | Two channels share one key; own XMLTV address numbers channels differently | `externalGuideKey` | GuideMappingFallback |
 | Times off by up to a minute | A time went through a Float | `xmltvEpoch`, `guideWindowStart` | GuideModel: check the exact second |
 | Times off by hours | The feed's offset is wrong, or the Roku's own time zone is | `xmltvEpoch`, `guideEpoch` | XmltvModel |
@@ -49,7 +49,7 @@ arrives.
 | OK tunes at once after closing a menu | The release of the same press was used again | `m.pickerWakeKey`, `m.guideTuneOkUuid` | GuideInput |
 | Selection jumps after an update | Kept by position, not by `uuid` | `filterLineup`, `selectPlayingChannel` | GuideMenu |
 | The guide jumps to now | It follows the clock until the person moves in time | `m.followNow`, `guideResumeAnchor` | GuideSettingsModel |
-| Reminder shows as unavailable | Its program id was not in the loaded window; XMLTV ids contain the start time | `onWindowLoaded` | No suite yet: add one |
+| Reminder shows as unavailable, and gives no alert | Its program id was not in the loaded window. XMLTV ids contain the start time, so a moved program does this; so does a server that gives a program a new id | `onWindowLoaded` | No suite yet: add one |
 
 ## 4. Logs
 Printing goes to the developer console, which needs the owner's leave (`docs/NATIVE-DEVICE-WORKFLOW.md`). All
