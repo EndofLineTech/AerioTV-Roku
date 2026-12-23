@@ -177,6 +177,9 @@ sub buildCanvas()
         root = m.canvas.createChild("Group")
         root.translation = [96, 306 + (i - 1) * 96]
         background = uiRect(root, 0, 0, 239, 95, "0x0D1E35FF")
+        ' The now line in this row's gaps and gutter. Tiles are created later, so they cover it.
+        nowGap = uiRect(root, 240, 0, 2, 96, "0x1AC4D8AA")
+        nowGap.visible = false
         number = uiLabel(root, "", 12, 4, 170, 27, 20, "0x1AC4D8FF")
         badge = uiLabel(root, "", 180, 4, 55, 27, 18, "0x1AC4D8FF")
         logo = root.createChild("Poster")
@@ -197,9 +200,11 @@ sub buildCanvas()
         catchup.height = 20
         catchup.loadDisplayMode = "scaleToFit"
         catchup.visible = false
-        m.rows.push({root: root, background: background, number: number, badge: badge, catchup: catchup, logo: logo, logoBounds: invalid, logoCorners: [], name: name, tiles: []})
+        m.rows.push({root: root, background: background, nowGap: nowGap, number: number, badge: badge, catchup: catchup, logo: logo, logoBounds: invalid, logoCorners: [], name: name, tiles: []})
     end for
-    m.nowLine = uiRect(m.canvas, 336, 300, 2, 678, "0x1AC4D8AA")
+    ' Only the stub between the time ruler and the first row. Inside the grid the line is drawn per
+    ' row (nowGap) and per cell (tile.now), so it runs over a cell's fill and under its text.
+    m.nowLine = uiRect(m.canvas, 336, 300, 2, 6, "0x1AC4D8AA")
     m.footer = uiRemoteHints(m.canvas, 96, 998, 1728, 36, 22)
 end sub
 
@@ -531,7 +536,8 @@ sub drawGuide()
     ' overlay sidebar covers so they do not paint over it.
     overlayOpen = m.settings.groupLayout = "sidebar" and m.settings.sidebarLayout = "overlay" and m.navigator.active = true
     m.dateLabel.visible = not overlayOpen
-    m.nowLine.height = m.rowCount * geometry.rowHeight
+    nowX = timeX + (now - m.viewStart) / 6
+    m.nowInView = nowX >= timeX and nowX < 1824
     for i = 0 to m.ticks.count() - 1
         m.ticks[i].text = uiTime(m.viewStart + i * 1800)
         tickX = timeX + 10 + i * 300
@@ -549,6 +555,11 @@ sub drawGuide()
         index = m.rowStart + i
         row.root.visible = i < m.rowCount and index < m.filtered.count()
         if row.root.visible
+            row.nowGap.visible = m.nowInView
+            if m.nowInView
+                row.nowGap.translation = [nowX - gridX, 0]
+                row.nowGap.height = geometry.rowHeight
+            end if
             row.background.height = geometry.tileHeight
             row.logoBounds = channelLayout.logo
             if row.logoBounds <> invalid
@@ -610,8 +621,8 @@ sub drawGuide()
         end if
     end for
     scheduleGuideLogos()
-    x = timeX + (now - m.viewStart) / 6
-    m.nowLine.visible = x >= timeX and x < 1824
+    x = nowX
+    m.nowLine.visible = m.nowInView
     if m.nowLine.visible then m.nowLine.translation = [x, 300]
     updateGuideFooter()
     clearGuideProgramSummary()
@@ -681,15 +692,19 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
         cells = [{startsAt: m.viewStart, endsAt: m.viewStart + m.span, program: invalid}]
         m.message = "This schedule is too dense to display. Live tuning is available."
     end if
+    nowSeconds = uiNow()
     while row.tiles.count() < cells.count()
         root = row.root.createChild("Group")
         border = uiRect(root, 0, 0, 100, 95, "0x17344AFF")
         fill = uiRect(root, 2, 2, 96, 91, "0x0D1E35FF")
+        ' The now line inside this cell: after the fill, before the text nodes.
+        nowMark = uiRect(root, 0, 0, 2, 95, "0x1AC4D8AA")
+        nowMark.visible = false
         title = uiLabel(root, "", 14, 14, 70, 37, 25)
         title.maxLines = 1
         time = uiLabel(root, "", 14, 55, 70, 29, 20, "0x9EB5C9FF")
         time.vertAlign = "center"
-        row.tiles.push({root: root, border: border, fill: fill, title: title, subtitle: invalid, time: time, badges: [], corners: []})
+        row.tiles.push({root: root, border: border, fill: fill, now: nowMark, title: title, subtitle: invalid, time: time, badges: [], corners: []})
     end while
     for i = 0 to row.tiles.count() - 1
         tile = row.tiles[i]
@@ -736,6 +751,13 @@ sub renderCells(row as object, cells as object, selected as boolean, geometry as
             if focused
                 uiSetColor(tile.border, "0xFFFFFEFF")
                 uiSetColor(tile.fill, "0x365163FF")
+            end if
+            nowOffset = -1
+            if m.nowInView = true then nowOffset = guideCellNowOffset(cell.startsAt, cell.endsAt, nowSeconds, width)
+            tile.now.visible = nowOffset >= 0
+            if tile.now.visible
+                tile.now.translation = [nowOffset, 0]
+                tile.now.height = geometry.tileHeight
             end if
             cornerBounds = invalid
             if m.settings.roundedProgramCells then cornerBounds = {x: 0, y: 0, w: width, h: geometry.tileHeight}
