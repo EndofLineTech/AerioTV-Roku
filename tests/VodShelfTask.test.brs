@@ -121,6 +121,29 @@ sub main()
     m.status = 404
     loadShelf()
     if m.top.result.items.count() <> 0 then stop
+
+    ' Recommended for You: three played action movies, one unplayed action
+    ' title, one romance title, one hidden action title.
+    resetShelfTest()
+    m.reco = true
+    m.top.shelf = "recommended"
+    m.top.kind = "movie"
+    m.top.history = [{id: 1, uuid: "m-1", kind: "movie", title: "One"}, {id: 2, uuid: "m-2", kind: "movie", title: "Two"}, {id: 3, uuid: "m-3", kind: "movie", title: "Three"}]
+    m.top.savedState = [{id: "13", uuid: "m-13", kind: "movie", title: "Hidden", hidden: true, authorization: "current"}]
+    loadShelf()
+    if not m.top.result.ok or m.top.result.items.count() <> 1 then stop
+    if m.top.result.items[0].uuid <> "m-10" then stop
+    if m.top.result.items[0].authorization <> "current" then stop
+    ' Too little history: the row is empty, not an error.
+    resetShelfTest()
+    m.reco = true
+    m.top.shelf = "recommended"
+    m.top.kind = "movie"
+    m.top.history = [{id: 1, uuid: "m-1", kind: "movie", title: "One"}]
+    m.top.savedState = []
+    loadShelf()
+    if not m.top.result.ok or m.top.result.items.count() <> 0 then stop
+    m.reco = false
     print "ALL TESTS PASSED"
 end sub
 
@@ -146,6 +169,17 @@ function requestJson(url as string) as dynamic
         if m.denyEpisode then m.httpFailure = {status: 403} : return invalid
         if instr(1, url, "/2/") > 0 then return {id: 2, uuid: "episode-2", name: "Second", series: {id: 42, name: "Series"}, season_number: 0, episode_number: 2}
         return {id: 1, uuid: "episode-1", name: "First", series: {id: 42, name: "Series"}, season_number: 0, episode_number: 1}
+    end if
+    if m.reco = true
+        if instr(1, url, "/api/vod/movies/?") > 0
+            return {count: 5, next: invalid, results: [
+                {id: 1, uuid: "m-1", name: "One", genre: "Action"}, {id: 10, uuid: "m-10", name: "Fresh action", genre: "Action, Thriller"},
+                {id: 11, uuid: "m-11", name: "Fresh romance", genre: "Romance"}, {id: 12, uuid: "m-12", name: "No genre"},
+                {id: 13, uuid: "m-13", name: "Hidden", genre: "Action"}]}
+        end if
+        id = mid(url, instr(1, url, "/api/vod/movies/") + 16)
+        id = left(id, len(id) - 1)
+        return {id: id.toInt(), uuid: "m-" + id, name: "Seed " + id, genre: "Action", year: 2001}
     end if
     m.httpFailure = {status: m.status}
     if m.status <> 200 then return invalid

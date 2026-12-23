@@ -24,6 +24,10 @@ sub loadShelf()
         loadRecentShelf(state, cap, auth)
         return
     end if
+    if m.top.shelf = "recommended"
+        loadRecommendedShelf(state, cap, auth)
+        return
+    end if
     latestSeries = {}
     if m.top.shelf = "continue"
         for each entry in state
@@ -171,6 +175,86 @@ sub loadRecentShelf(state as object, cap as object, auth as string)
         end if
     end for
     publishShelf({ok: true, items: items, total: items.count(), next: "", patches: [], partial: partial})
+end sub
+
+' Recommended for You: seeds are the titles this profile played or saved, the
+' pool is the newest catalog pages, scoring is vodRecoRank (VodState.brs). Only
+' this account's own visible catalog is read, nothing is sent anywhere else.
+sub loadRecommendedShelf(state as object, cap as object, auth as string)
+    kind = m.top.kind
+    if kind <> "series" then kind = "movie"
+    allowed = cap.movies = "allowed"
+    if kind = "series" then allowed = cap.series = "allowed"
+    if not allowed
+        publishShelf({ok: true, items: [], total: 0, next: "", patches: [], partial: false})
+        return
+    end if
+    plan = vodRecoSeeds(state, vodHistory(m.top.history), kind)
+    signals = []
+    partial = false
+    fetched = 0
+    for each seed in plan.seeds
+        if m.top.cancelRequested then return
+        if fetched >= 10 then exit for
+        if m.clock.totalMilliseconds() >= 12000
+            partial = true
+            exit for
+        end if
+        fetched++
+        m.httpFailure = invalid
+        detail = vodNormalize(requestJson(m.base + "/api/vod/" + vodKindPath(seed.kind) + "/" + seed.id + "/"), seed.kind)
+        if detail <> invalid
+            if detail.id = seed.id
+                signals.push({tags: vodRecoTags(detail.genre), year: detail.year.toInt(), weight: seed.weight, ageDays: seed.rank * 7})
+            end if
+        else if type(m.httpFailure) = "roAssociativeArray"
+            if m.httpFailure.status = 401
+                publishShelf({ok: false, message: "Account verification expired. Reconnect and retry."})
+                return
+            end if
+        end if
+    end for
+    candidates = []
+    byKey = {}
+    for page = 1 to 3
+        if m.top.cancelRequested then return
+        if m.clock.totalMilliseconds() >= 24000
+            partial = true
+            exit for
+        end if
+        m.httpFailure = invalid
+        data = requestJson(m.base + "/api/vod/" + vodKindPath(kind) + "/?page_size=50&ordering=-created_at&page=" + page.toStr())
+        listing = vodPage(data, kind, m.base, 50)
+        if not listing.ok
+            if type(m.httpFailure) = "roAssociativeArray"
+                if m.httpFailure.status = 401
+                    publishShelf({ok: false, message: "Account verification expired. Reconnect and retry."})
+                    return
+                end if
+            end if
+            partial = true
+            exit for
+        end if
+        for each item in listing.items
+            titleKey = kind + ":" + item.id
+            if not byKey.doesExist(titleKey)
+                rating = val(item.rating)
+                byKey[titleKey] = {key: titleKey, tags: vodRecoTags(item.genre), year: item.year.toInt(), rating: rating, item: item}
+                candidates.push(byKey[titleKey])
+            end if
+        end for
+        if listing.next = "" then exit for
+    end for
+    visible = []
+    for each pick in vodRecoRank(signals, candidates, plan.seen, 20)
+        item = pick.item
+        if not vodItemHidden(state, item)
+            item.authorization = auth
+            item.accountScope = m.base + "|" + cap.accountId
+            visible.push(item)
+        end if
+    end for
+    publishShelf({ok: true, items: visible, total: visible.count(), next: "", patches: [], partial: partial})
 end sub
 
 function vodShelfNextForSeries(entry as object, state as object, auth as string, accountId as string) as dynamic

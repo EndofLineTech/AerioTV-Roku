@@ -233,3 +233,175 @@ function vodDetailMenu(item as object, entry as object) as object
     buttons.push("Back") : actions.push("back")
     return {actions: actions, buttons: buttons}
 end function
+
+' ---------------------------------------------------------------------------
+' Recommended for You. A small on-device scorer: no extra service and nothing
+' leaves the device; it re-ranks titles the library already lists by genre and
+' decade overlap with what this profile played. The same rules run on Android
+' (Recommendations.kt) and Apple (Recommendations.swift): change all three.
+' ---------------------------------------------------------------------------
+
+' "Action, Sci-Fi / Thriller" -> {"action": true, "sci-fi": true, "thriller": true}
+function vodRecoTags(raw as dynamic) as object
+    tags = {}
+    text = textValue(raw)
+    if text = "" then return tags
+    for each part in CreateObject("roRegex", "[,/|;&]", "").split(text)
+        token = lcase(part.trim())
+        if len(token) >= 2 and len(token) <= 40 then tags[token] = true
+    end for
+    return tags
+end function
+
+' Finished counts most, a barely started title carries no weight.
+function vodRecoWatchWeight(position as integer, duration as integer, finished as boolean) as float
+    if finished then return 1.0
+    if duration <= 0 then return 0.4
+    fraction = position / duration
+    if fraction >= 0.5 then return 0.8
+    if fraction >= 0.1 then return 0.4
+    return 0.0
+end function
+
+' Titles this profile played or saved, newest first, reduced to a weight. A
+' series is represented by the show (an episode row maps to its seriesId).
+' Returns {seeds: [{kind, id, key, weight, rank}], seen: {key: true}}; `seen`
+' also holds hidden titles so they never come back as a recommendation.
+function vodRecoSeeds(state as object, history as object, kind as string) as object
+    seeds = []
+    byKey = {}
+    seen = {}
+    rank = 0
+    for each entry in history
+        titleKind = entry.kind
+        titleId = entry.id
+        if entry.kind = "episode"
+            titleKind = "series"
+            titleId = entry.seriesId
+        end if
+        if titleKind = kind and titleId <> ""
+            vodRecoAddSeed(seeds, byKey, seen, titleKind, titleId, 0.8, rank)
+            rank++
+        end if
+    end for
+    for each entry in state
+        titleKind = entry.kind
+        titleId = entry.id
+        if entry.kind = "episode"
+            titleKind = "series"
+            titleId = entry.seriesId
+        end if
+        if titleKind = kind and titleId <> ""
+            titleKey = titleKind + ":" + titleId
+            if entry.hidden
+                seen[titleKey] = true
+            else
+                weight = 0.0
+                if entry.watched then weight = 1.0
+                if entry.favorite then weight = 1.0
+                resume = vodRecoWatchWeight(entry.position, entry.duration, false)
+                if entry.position > 0 and resume > weight then weight = resume
+                if entry.watchlist and weight < 0.3 then weight = 0.3
+                if weight > 0 then vodRecoAddSeed(seeds, byKey, seen, titleKind, titleId, weight, rank)
+                seen[titleKey] = true
+                rank++
+            end if
+        end if
+    end for
+    return {seeds: seeds, seen: seen}
+end function
+
+sub vodRecoAddSeed(seeds as object, byKey as object, seen as object, titleKind as string, titleId as string, weight as float, rank as integer)
+    titleKey = titleKind + ":" + titleId
+    seen[titleKey] = true
+    if byKey.doesExist(titleKey)
+        if weight > byKey[titleKey].weight then byKey[titleKey].weight = weight
+    else
+        seed = {kind: titleKind, id: titleId, key: titleKey, weight: weight, rank: rank}
+        byKey[titleKey] = seed
+        seeds.push(seed)
+    end if
+end sub
+
+' signals: [{tags, year, weight, ageDays}]  candidates: [{key, tags, year, rating}]
+' Returns the candidates best first. Fewer than 3 usable signals returns [].
+function vodRecoRank(signals as object, candidates as object, exclude as object, limit as integer) as object
+    usable = []
+    for each signal in signals
+        if signal.weight > 0 and signal.tags.count() > 0 then usable.push(signal)
+    end for
+    if usable.count() < 3 then return []
+    tagWeight = {}
+    decadeWeight = {}
+    total = 0.0
+    for each signal in usable
+        age = signal.ageDays
+        if age < 0 then age = 0
+        weight = signal.weight * Exp(-0.693147 * age / 60)
+        total += weight
+        for each tag in signal.tags
+            if tagWeight.doesExist(tag) then tagWeight[tag] += weight else tagWeight[tag] = weight
+        end for
+        if signal.year > 0
+            decade = (signal.year \ 10).toStr()
+            if decadeWeight.doesExist(decade) then decadeWeight[decade] += weight else decadeWeight[decade] = weight
+        end if
+    end for
+    if total <= 0 then return []
+    scored = []
+    for each candidate in candidates
+        if not exclude.doesExist(candidate.key) and candidate.tags.count() > 0
+            best = 0.0
+            lead = ""
+            sum = 0.0
+            for each tag in candidate.tags
+                if tagWeight.doesExist(tag)
+                    sum += tagWeight[tag]
+                    if tagWeight[tag] > best
+                        best = tagWeight[tag]
+                        lead = tag
+                    end if
+                end if
+            end for
+            if sum > 0
+                ' sqrt: a title with many tags must not beat a tight match.
+                score = sum / total / Sqr(candidate.tags.count())
+                if candidate.year > 0
+                    decade = (candidate.year \ 10).toStr()
+                    if decadeWeight.doesExist(decade) then score += 0.15 * decadeWeight[decade] / total
+                end if
+                if candidate.rating > 0
+                    rating = candidate.rating
+                    if rating > 10 then rating = 10
+                    score += 0.2 * (rating / 10) * score
+                end if
+                scored.push({candidate: candidate, score: score, lead: lead})
+            end if
+        end if
+    end for
+    ' Insertion sort, best first, key order breaks ties (a few hundred rows).
+    for i = 1 to scored.count() - 1
+        row = scored[i]
+        j = i - 1
+        while j >= 0 and (scored[j].score < row.score or (scored[j].score = row.score and scored[j].candidate.key > row.candidate.key))
+            scored[j + 1] = scored[j]
+            j--
+        end while
+        scored[j + 1] = row
+    end for
+    ' Diversity: no single tag may own more than 60 % of the row.
+    cap = int(limit * 0.6)
+    if cap < 1 then cap = 1
+    perTag = {}
+    result = []
+    for each row in scored
+        used = 0
+        if perTag.doesExist(row.lead) then used = perTag[row.lead]
+        if used < cap
+            perTag[row.lead] = used + 1
+            result.push(row.candidate)
+            if result.count() >= limit then exit for
+        end if
+    end for
+    return result
+end function

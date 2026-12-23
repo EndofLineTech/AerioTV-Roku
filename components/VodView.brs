@@ -16,6 +16,7 @@ sub init()
     m.seriesId = ""
     m.ordering = "name"
     m.shelf = "catalog"
+    m.recommendedKey = "movie"
     m.targetDetailKind = ""
     m.pendingSeriesTarget = invalid
     m.pendingShelfNext = invalid
@@ -209,7 +210,7 @@ sub loadVodPage(itemId = "" as string)
         m.items = []
     end if
     m.status.text = "Loading... Back cancels."
-    savedShelf = m.shelf = "continue" or m.shelf = "watchlist" or m.shelf = "favorite" or m.shelf = "recent" or m.shelf = "hidden"
+    savedShelf = m.shelf = "continue" or m.shelf = "watchlist" or m.shelf = "favorite" or m.shelf = "recent" or m.shelf = "hidden" or m.shelf = "recommended"
     if itemId = "" and savedShelf and textValue(m.top.config.providerType) <> "xtream"
         m.task = CreateObject("roSGNode", "VodShelfTask")
         tagTaskForCurrentUser(m.task)
@@ -219,6 +220,7 @@ sub loadVodPage(itemId = "" as string)
         m.task.savedState = m.top.savedState
         m.task.history = m.top.history
         m.task.shelf = m.shelf
+        if m.shelf = "recommended" then m.task.kind = m.recommendedKey
         m.task.observeField("result", "onVodLoaded")
         m.task.control = "RUN"
         return
@@ -463,6 +465,7 @@ sub drawVod()
     if m.shelf = "favorite" then m.heading.text = "Favorites"
     if m.shelf = "recent" then m.heading.text = "Recently Watched"
     if m.shelf = "hidden" then m.heading.text = "Hidden titles"
+    if m.shelf = "recommended" then m.heading.text = "Recommended for You"
     if m.shelf = "categories" then m.heading.text = "Categories"
     if m.shelf = "providers" then m.heading.text = "Providers"
     if m.shelf = "versions" then m.heading.text = "Sources"
@@ -499,6 +502,7 @@ sub drawVod()
         if m.items.count() = 0 and m.shelf = "recent" then m.status.text = "No recently played titles are available for this account."
         if m.items.count() = 0 and m.shelf = "watchlist" then m.status.text = "Nothing in To Watch yet. Add a movie or TV show from its details."
         if m.items.count() = 0 and m.shelf = "favorite" then m.status.text = "No favorites yet. Add a movie or TV show from its details."
+        if m.items.count() = 0 and m.shelf = "recommended" then m.status.text = "Nothing to recommend yet. Watch a few titles and check back."
         if m.items.count() = 0 and m.hasNext = true then m.status.text = "Nothing visible on this page. FF loads the next page."
         if m.query <> "" then m.status.text += "  |  Search: " + m.query
         if m.category <> "" and m.shelf = "catalog" then m.status.text += "  |  " + m.category
@@ -926,8 +930,8 @@ sub openVodOptions(advanced = false as boolean)
     labels.append(["Refresh", "Recently Watched", "To Watch", "Favorites", "Categories", "Close"])
     m.optionCodes.append([4, 20, 6, 21, 8, 10])
     if textValue(m.top.config.providerType) <> "xtream"
-        labels.append(["Continue Watching", "Hidden titles", "Reset hidden list"])
-        m.optionCodes.append([5, 7, 9])
+        labels.append(["Continue Watching", "Recommended for You", "Hidden titles", "Reset hidden list"])
+        m.optionCodes.append([5, 22, 7, 9])
     end if
     if type(permissions) = "roAssociativeArray"
         if permissions.level >= 10 and textValue(m.top.config.providerType) <> "xtream"
@@ -949,7 +953,7 @@ sub openVodOptions(advanced = false as boolean)
     end if
     for i = 0 to labels.count() - 1
         code = m.optionCodes[i]
-        common = code = 0 or code = 1 or code = 2 or code = 4 or code = 5 or code = 6 or code = 7 or code = 8 or code = 20 or code = 21
+        common = code = 0 or code = 1 or code = 2 or code = 4 or code = 5 or code = 6 or code = 7 or code = 8 or code = 20 or code = 21 or code = 22
         if common <> advanced and code <> 10
             filtered.push(labels[i])
             codes.push(code)
@@ -1012,12 +1016,17 @@ sub onVodOption(event as object)
         if choice = 14 then m.ordering = "name"
         if choice = 15 then m.ordering = "-created_at"
         if choice = 16 then m.ordering = "-year"
-    else if choice = 5 or choice = 6 or choice = 7 or choice = 20 or choice = 21
+    else if choice = 5 or choice = 6 or choice = 7 or choice = 20 or choice = 21 or choice = 22
         if choice = 5 then m.shelf = "continue"
         if choice = 6 then m.shelf = "watchlist"
         if choice = 7 then m.shelf = "hidden"
         if choice = 20 then m.shelf = "recent"
         if choice = 21 then m.shelf = "favorite"
+        if choice = 22
+            m.shelf = "recommended"
+            m.recommendedKey = m.kind
+            if m.recommendedKey <> "series" then m.recommendedKey = "movie"
+        end if
     else if choice = 8
         m.shelf = "categories"
         m.query = ""

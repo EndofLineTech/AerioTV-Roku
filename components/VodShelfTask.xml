@@ -7,6 +7,7 @@
     <field id="savedState" type="array" />
     <field id="history" type="array" />
     <field id="shelf" type="string" />
+    <field id="kind" type="string" value="movie" />
     <field id="cancelRequested" type="boolean" />
     <field id="result" type="assocarray" alwaysNotify="true" />
   </interface>

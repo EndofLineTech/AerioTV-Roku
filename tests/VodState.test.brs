@@ -117,5 +117,53 @@ sub main()
     episode = vodNormalize({id: 90, uuid: "xc-episode-90", name: "Episode", series: {id: 12}}, "episode")
     history = vodHistoryRecord(history, episode)
     if history[0].seriesId <> "12" or vodHistoryRecord(history, {id: "bad", kind: "movie"}).count() <> history.count() then stop
+    recommendedTests()
     print "ALL TESTS PASSED"
+end sub
+
+function recoSignal(genre as string, weight as float, age = 0 as integer, year = 0 as integer) as object
+    return {tags: vodRecoTags(genre), weight: weight, ageDays: age, year: year}
+end function
+
+function recoCandidate(key as string, genre as string, year = 0 as integer, rating = 0.0 as float) as object
+    return {key: key, tags: vodRecoTags(genre), year: year, rating: rating}
+end function
+
+function recoKeys(rows as object) as string
+    out = ""
+    for each row in rows
+        out += row.key + ","
+    end for
+    return out
+end function
+
+sub recommendedTests()
+    tags = vodRecoTags("Action, Sci-Fi / Thriller | EN")
+    if tags.count() <> 4 or not tags["action"] or not tags["sci-fi"] or not tags["thriller"] or not tags["en"] then stop
+    if vodRecoTags("").count() <> 0 or vodRecoTags(invalid).count() <> 0 or vodRecoTags("a").count() <> 0 then stop
+    if vodRecoWatchWeight(60, 7200, false) <> 0 or vodRecoWatchWeight(0, 0, true) <> 1 or vodRecoWatchWeight(4000, 7200, false) <> 0.8 or vodRecoWatchWeight(1000, 7200, false) <> 0.4 then stop
+    watched = [recoSignal("action, thriller", 1), recoSignal("action, sci-fi", 1), recoSignal("action", 1)]
+    if vodRecoRank([watched[0], watched[1]], [recoCandidate("x", "action")], {}, 20).count() <> 0 then stop
+    candidates = [recoCandidate("a", "action"), recoCandidate("x", "action, thriller"), recoCandidate("y", "romance"), recoCandidate("z", "sci-fi")]
+    if recoKeys(vodRecoRank(watched, candidates, {a: true}, 20)) <> "x,z," then stop
+    wide = [recoCandidate("wide", "action, x1, x2, x3, x4"), recoCandidate("tight", "action")]
+    if vodRecoRank(watched, wide, {}, 20)[0].key <> "tight" then stop
+    aged = [recoSignal("horror", 1, 400), recoSignal("horror", 1, 400), recoSignal("comedy", 1, 1), recoSignal("comedy", 1, 1)]
+    if vodRecoRank(aged, [recoCandidate("h", "horror"), recoCandidate("c", "comedy")], {}, 20)[0].key <> "c" then stop
+    many = []
+    for i = 1 to 30
+        many.push(recoCandidate("c" + i.toStr(), "action"))
+    end for
+    if vodRecoRank(watched, many, {}, 20).count() <> 12 then stop
+    ' Seeds: an episode maps to its series, hidden titles are only excluded.
+    history = [{kind: "episode", id: "900", seriesId: "7"}, {kind: "movie", id: "5"}]
+    state = [
+        {kind: "series", id: "7", position: 0, duration: 0, watched: false, favorite: true, watchlist: false, hidden: false},
+        {kind: "series", id: "8", position: 0, duration: 0, watched: false, favorite: false, watchlist: false, hidden: true},
+        {kind: "series", id: "9", position: 0, duration: 0, watched: false, favorite: false, watchlist: true, hidden: false}
+    ]
+    result = vodRecoSeeds(state, history, "series")
+    if result.seeds.count() <> 2 or result.seeds[0].key <> "series:7" or result.seeds[0].weight <> 1 then stop
+    if result.seeds[1].key <> "series:9" or result.seeds[1].weight < 0.29 or result.seeds[1].weight > 0.31 then stop
+    if not result.seen["series:8"] or result.seen.doesExist("movie:5") then stop
 end sub
