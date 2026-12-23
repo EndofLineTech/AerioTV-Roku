@@ -220,6 +220,16 @@ function programFlagPills(program as object, settings as object, availableWidth 
     return result
 end function
 
+' Where the now line falls inside a program cell, in pixels from the cell's left edge (6 seconds a
+' pixel), or -1 when now is outside the cell or in the gutter at its right edge. The cell draws its
+' own piece of the line over its fill and under its text, so the line never strikes through a title.
+function guideCellNowOffset(startsAt as integer, endsAt as integer, now as integer, width as float) as float
+    if now < startsAt or now >= endsAt then return -1.0
+    offset = (now - startsAt) / 6.0
+    if offset + 2 > width then return -1.0
+    return offset
+end function
+
 function programEpisodeText(program as object, settings as object) as string
     result = ""
     if settings.badges.episode
