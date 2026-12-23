@@ -90,11 +90,16 @@ sub main()
     m.top.exitRequested = invalid
     m.top.playerRequest = invalid
     m.selected = 10
+    ' Below the first channel, Back climbs to it before the top menu.
     if not onKeyEvent("back", true) or m.primaryNavigation.active then stop
+    if not onKeyEvent("back", true) or m.primaryNavigation.active then stop
+    if not onKeyEvent("back", false) or m.primaryNavigation.active or m.selected <> 0 then stop
+    if instr(1, guideRemoteHint(), "Back  Top menu") = 0 then stop
     if not onKeyEvent("back", true) or m.primaryNavigation.active then stop
     if not onKeyEvent("back", false) or not m.primaryNavigation.active then stop
     if instr(1, guideRemoteHint(), "Back  Exit") = 0 then stop
-    if m.top.exitRequested <> invalid or m.selected <> 10 then stop
+    if m.top.exitRequested <> invalid or m.selected <> 0 then stop
+    m.selected = 10
     m.primaryNavigation.active = false
     m.top.miniActive = true
     tapBack()
